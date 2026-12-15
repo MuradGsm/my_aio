@@ -4,6 +4,7 @@ from sqlalchemy import text
 
 from app.core.db import engine
 from app.core.config import settings
+from app.api.routers import listings
 
 app = FastAPI(title="Avto AI")
 cache = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1)
@@ -25,3 +26,6 @@ def health():
     except Exception:
         out["redis"] = "down"
     return out
+
+
+app.include_router(listings.router)
