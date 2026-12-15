@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from sqlalchemy import Integer, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from ..models import Category, Listing
 
@@ -31,7 +31,8 @@ class ListingRepo:
         return listing
 
     def get(self, listing_id: int) -> Listing | None:
-        return self.db.get(Listing, listing_id)
+        q = select(Listing).options(joinedload(Listing.owner)).where(Listing.id == listing_id)
+        return self.db.scalar(q)
 
     def list_active(
         self,
@@ -47,7 +48,7 @@ class ListingRepo:
         km_max: int | None = None,
         sort: str = "newest",
     ) -> list[Listing]:
-        q = select(Listing).where(Listing.status == "active")
+        q = select(Listing).options(joinedload(Listing.owner)).where(Listing.status == "active")
         if category_id is not None:
             q = q.where(Listing.category_id == category_id)
         if city:

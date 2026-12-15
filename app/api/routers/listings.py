@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import ListingServiceDep
+from app.api.deps import CurrentUserDep, ListingServiceDep
 from app.schemas.listing import City, ListingCreate, ListingOut
 from app.services.listing_service import CategoryNotFound, InvalidAttrs
 
@@ -11,9 +11,9 @@ router = APIRouter(prefix="/listings", tags=["listings"])
 
 
 @router.post("", response_model=ListingOut, status_code=status.HTTP_201_CREATED)
-def create_listing(data: ListingCreate, service: ListingServiceDep):
+def create_listing(data: ListingCreate, service: ListingServiceDep, current_user: CurrentUserDep):
     try:
-        return service.create(data)
+        return service.create(data, owner_id=current_user.id)
     except CategoryNotFound:
         raise HTTPException(404, "Категория не найдена")
     except InvalidAttrs as e:

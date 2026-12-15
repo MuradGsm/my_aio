@@ -7,6 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field
 City = Literal["Баку", "Сумгаит", "Гянджа", "Мингечевир"]
 
 
+class SellerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    phone: str
+
+
 class ListingCreate(BaseModel):
     category: str = Field(examples=["cars"])          # slug категории
     title: str | None = Field(default=None, max_length=150)  # если пусто, соберём сами
@@ -21,6 +28,8 @@ class ListingOut(BaseModel):
 
     id: int
     category_id: int
+    owner_id: int | None = None
+    seller: SellerOut | None = None
     title: str
     description: str
     price: Decimal

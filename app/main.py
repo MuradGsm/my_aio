@@ -2,17 +2,21 @@ from pathlib import Path
 import redis
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.core.db import engine
 from app.core.config import settings
-from app.api.routers import listings
-from app.api.routers import chat
+from app.api.routers import auth, listings, chat, media
 
 BASE_DIR = Path(__file__).resolve().parent
+MEDIA_DIR = BASE_DIR.parent / "media"
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Avto AI")
 cache = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1)
+
+app.mount("/media", StaticFiles(directory=MEDIA_DIR), name="media")
 
 
 @app.get("/")
@@ -38,5 +42,7 @@ def health():
     return out
 
 
+app.include_router(auth.router)
 app.include_router(listings.router)
 app.include_router(chat.router)
+app.include_router(media.router)
