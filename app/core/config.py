@@ -1,12 +1,26 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parents[2]  # корень проекта
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(".env", ".env.agent"), extra="ignore")
+
+    nvidia_api_key: str = ""
+    llm_base_url: str = "https://integrate.api.nvidia.com/v1"
+    vision_model: str = ""
 
     database_url: str = "postgresql+psycopg://avto:avto@localhost:5432/avto"
     redis_url: str = "redis://localhost:6379/0"
     anthropic_api_key: str = ""
+
+    media_dir: Path = BASE_DIR / "media"
+    media_url: str = "/media"
+    max_photo_mb: int = 5
+    max_photos: int = 10
+    allowed_photo_types: tuple[str, ...] = ("image/jpeg", "image/png", "image/webp")
 
 
 settings = Settings()

@@ -38,3 +38,23 @@ def save_turn(session_id: str, messages: list[BaseMessage]) -> None:
         pipe.execute()
     except RedisError as e:
         log.warning("Не удалось сохранить историю: %s", e)
+
+
+def _photos_key(session_id: str) -> str:
+    return f"chat:{session_id}:photos"
+
+
+def save_photos(session_id: str, photos: list[str]) -> None:
+    try:
+        client.setex(_photos_key(session_id), TTL, json.dumps(photos))
+    except RedisError as e:
+        log.warning("Не удалось сохранить фото сессии: %s", e)
+
+
+def load_photos(session_id: str) -> list[str]:
+    try:
+        raw = client.get(_photos_key(session_id))
+    except RedisError as e:
+        log.warning("Не удалось прочитать фото сессии: %s", e)
+        return []
+    return json.loads(raw) if raw else []

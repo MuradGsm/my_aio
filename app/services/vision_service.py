@@ -1,59 +1,81 @@
 import base64
 import json
-import mimetypes
-from pathlib import Path
+import logging
+import re
+from functools import lru_cache
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 
 from app.core.config import settings
 
-VISION_PROMPT = """Ты помощник маркетплейса объявлений в Азербайджане.
-Посмотри на фото автомобиля и извлеки характеристики в строгий JSON без markdown-обёртки:
-{
-  "make": "марка латиницей, например Toyota, BMW, Mercedes-Benz или null",
-  "model": "модель латиницей, например Camry, X5, E200 или null",
-  "year": "примерный год выпуска (число) или null",
-  "body": "одно из: Седан, Внедорожник, Хэтчбек или null",
-  "fuel": "одно из: Бензин, Дизель, Гибрид или null",
-  "gb": "одно из: Автомат, Механика или null",
-  "color": "цвет кузова по-русски или null",
-  "title": "короткий заголовок объявления по-русски",
-  "description": "краткое описание состояния и внешнего вида по фото (1-2 предложения)"
-}
-Не придумывай то, чего не видно на фото — ставь null."""
+log = logging.getLogger(__name__)
+
+BODIES = {"Седан", "Внедорожник", "Хэтчбек"}
+MIME = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+
+PROMPT = """Посмотри на фото автомобиля. Верни ТОЛЬКО JSON, без пояснений:
+{"make": "...", "model": "...", "body": "...", "color": "..."}
+make и model указывай ТОЛЬКО если на фото виден логотип или шильдик с названием, либо автомобиль безошибочно узнаётся. Если есть сомнение, ставь null. Не угадывай по силуэту.
+make и model латиницей (BMW, Camry). body одно из: Седан, Внедорожник, Хэтчбек.
+color по-русски. Если это не автомобиль, всё null. Ничего не выдумывай."""
 
 
-def analyze_listing_photo(image_path: str | Path) -> dict:
-    path = Path(image_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Файл не найден: {path}")
+class InvalidPhotoUrl(Exception):
+    pass
 
-    mime, _ = mimetypes.guess_type(path.name)
-    mime = mime or "image/jpeg"
-    b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-    data_url = f"data:{mime};base64,{b64}"
 
-    llm = ChatOpenAI(
-        model=settings.llm_model,
-        api_key=settings.openai_api_key,
-        base_url=settings.openai_base_url,
+@lru_cache
+def _llm() -> ChatOpenAI:
+    return ChatOpenAI(
+        model=settings.vision_model,
+        base_url=settings.llm_base_url,
+        api_key=settings.nvidia_api_key,
         temperature=0,
+        timeout=60,
+        max_retries=1,
     )
 
+
+def _photo_path(url: str):
+    prefix = f"{settings.media_url}/photos/"
+    name = url[len(prefix):] if url.startswith(prefix) else ""
+    path = settings.media_dir / "photos" / name
+    if not name or "/" in name or ".." in name or path.suffix not in MIME or not path.is_file():
+        raise InvalidPhotoUrl(url)
+    return path
+
+
+def read_car_photo(url: str) -> dict:
+    """Возвращает {'make','model','body','color'}, неизвестное = None."""
+    path = _photo_path(url)
+    b64 = base64.b64encode(path.read_bytes()).decode()
     msg = HumanMessage(
         content=[
-            {"type": "text", "text": "Определи параметры автомобиля на фото."},
-            {"type": "image_url", "image_url": {"url": data_url}},
+            {"type": "text", "text": PROMPT},
+            {"type": "image_url", "image_url": {"url": f"data:{MIME[path.suffix]};base64,{b64}"}},
         ]
     )
-    resp = llm.invoke([SystemMessage(content=VISION_PROMPT), msg])
-    raw = resp.content if isinstance(resp.content, str) else str(resp.content)
-    raw = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-
+    raw = _llm().invoke([msg]).text
+    match = re.search(r"\{.*\}", raw, re.DOTALL)
     try:
-        parsed = json.loads(raw)
+        data = json.loads(match.group(0)) if match else {}
     except json.JSONDecodeError:
-        return {"raw_text": raw}
+        log.warning("Vision вернул не JSON: %s", raw[:200])
+        data = {}
+    out = {k: (data.get(k) or None) for k in ("make", "model", "body", "color")}
+    if out["body"] not in BODIES:
+        out["body"] = None
+    return out
 
-    return {k: v for k, v in parsed.items() if v is not None and v != ""}
+def photo_exists(url: str) -> bool:
+    try:
+        _photo_path(url)
+        return True
+    except InvalidPhotoUrl:
+        return False
+
+if __name__ == "__main__":
+    import sys
+
+    print(read_car_photo(sys.argv[1]))

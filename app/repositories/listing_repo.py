@@ -30,9 +30,28 @@ class ListingRepo:
         self.db.refresh(listing)
         return listing
 
+    def save(self, listing: Listing) -> Listing:
+        self.db.add(listing)
+        self.db.commit()
+        self.db.refresh(listing)
+        return listing
+
+    def remove(self, listing: Listing) -> None:
+        self.db.delete(listing)
+        self.db.commit()
+
     def get(self, listing_id: int) -> Listing | None:
         q = select(Listing).options(joinedload(Listing.owner)).where(Listing.id == listing_id)
         return self.db.scalar(q)
+
+    def list_by_owner(self, owner_id: int) -> list[Listing]:
+        q = (
+            select(Listing)
+            .options(joinedload(Listing.owner))
+            .where(Listing.owner_id == owner_id)
+            .order_by(Listing.created_at.desc(), Listing.id.desc())
+        )
+        return list(self.db.scalars(q))
 
     def list_active(
         self,

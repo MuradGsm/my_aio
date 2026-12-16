@@ -1,11 +1,16 @@
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from app.api.deps import CurrentUserDep, ListingServiceDep
-from app.schemas.listing import City, ListingCreate, ListingOut
-from app.services.listing_service import CategoryNotFound, InvalidAttrs
+from app.schemas.listing import City, ListingCreate, ListingOut, ListingUpdate
+from app.services.listing_service import (
+    CategoryNotFound,
+    InvalidAttrs,
+    ListingNotFound,
+    NotListingOwner,
+)
 
 router = APIRouter(prefix="/listings", tags=["listings"])
 
@@ -18,6 +23,11 @@ def create_listing(data: ListingCreate, service: ListingServiceDep, current_user
         raise HTTPException(404, "Категория не найдена")
     except InvalidAttrs as e:
         raise HTTPException(422, e.errors)
+
+
+@router.get("/my", response_model=list[ListingOut])
+def my_listings(service: ListingServiceDep, current_user: CurrentUserDep):
+    return service.list_by_owner(current_user.id)
 
 
 @router.get("", response_model=list[ListingOut])
@@ -61,3 +71,35 @@ def get_listing(listing_id: int, service: ListingServiceDep):
     if listing is None:
         raise HTTPException(404, "Объявление не найдено")
     return listing
+
+
+@router.patch("/{listing_id}", response_model=ListingOut)
+def update_listing(
+    listing_id: int,
+    data: ListingUpdate,
+    service: ListingServiceDep,
+    current_user: CurrentUserDep,
+):
+    try:
+        return service.update(listing_id, current_user.id, data)
+    except ListingNotFound:
+        raise HTTPException(404, "Объявление не найдено")
+    except NotListingOwner:
+        raise HTTPException(403, "Нет прав на изменение этого объявления")
+    except InvalidAttrs as e:
+        raise HTTPException(422, e.errors)
+
+
+@router.delete("/{listing_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_listing(
+    listing_id: int,
+    service: ListingServiceDep,
+    current_user: CurrentUserDep,
+):
+    try:
+        service.delete(listing_id, current_user.id)
+    except ListingNotFound:
+        raise HTTPException(404, "Объявление не найдено")
+    except NotListingOwner:
+        raise HTTPException(403, "Нет прав на удаление этого объявления")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

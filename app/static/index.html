@@ -1,201 +1,48 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Avto AI</title>
-  <style>
-    :root { --bg: #0f1115; --panel: #171a21; --card: #1e232d; --border: #2c3342; --text: #e8ecf3; --muted: #9aa4b8; --accent: #3b82f6; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: grid; grid-template-columns: 380px 1fr; }
-    .chat { display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--panel); height: 100vh; }
-    .messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .msg { padding: 10px 12px; border-radius: 10px; max-width: 90%; line-height: 1.4; white-space: pre-wrap; }
-    .user { background: var(--accent); color: #fff; align-self: flex-end; }
-    .bot { background: var(--card); border: 1px solid var(--border); align-self: flex-start; }
-    .input-bar { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border); }
-    input, button { border-radius: 8px; border: 1px solid var(--border); font-size: 14px; }
-    input { flex: 1; padding: 10px; background: var(--bg); color: var(--text); }
-    button { padding: 10px 14px; background: var(--accent); color: #fff; border: none; cursor: pointer; }
-    button.sec { background: var(--card); border: 1px solid var(--border); }
-    .stage { padding: 16px; overflow-y: auto; height: 100vh; display: flex; flex-direction: column; gap: 16px; }
-    .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .chip { background: var(--card); border: 1px solid var(--border); padding: 6px 10px; border-radius: 999px; font-size: 12px; color: var(--muted); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-    .price { font-weight: 700; color: #60a5fa; }
-    .muted { color: var(--muted); font-size: 13px; }
-    table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden; }
-    th, td { border: 1px solid var(--border); padding: 8px; text-align: left; font-size: 13px; }
-    .draft { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
-  <section class="chat">
-    <div id="messages" class="messages"></div>
-    <form id="form" class="input-bar">
-      <input id="msg" placeholder="Например: седан до 25000 в Баку" autocomplete="off" />
-      <button type="submit">Отправить</button>
-    </form>
-  </section>
-
-  <main class="stage">
-    <div id="chips" class="chips"></div>
-    <div id="draft-wrap"></div>
-    <div id="compare-wrap"></div>
-    <div id="catalog" class="grid"></div>
+<body data-pane="chat">
+  <header class="top">
+    <a class="logo" href="/">Avto AI</a>
+    <button class="ghost" id="reset" type="button">Новый диалог</button>
+  </header>
+  <nav class="tabs" aria-label="Панели">
+    <button type="button" data-pane="chat" aria-selected="true">Чат</button>
+    <button type="button" data-pane="sandbox" id="tab-sandbox" aria-selected="false">Каталог</button>
+  </nav>
+  <main class="layout">
+    <section class="chat" aria-label="Чат">
+      <div class="log" id="log" aria-live="polite">
+        <div class="msg bot">Расскажите, какую машину ищете или что хотите продать.</div>
+      </div>
+      <div class="starters" id="starters">
+        <button type="button" data-q="Седан до 20 000 AZN в Баку">Седан до 20 000 AZN в Баку</button>
+        <button type="button" data-q="Автомат, не старше 2018 года">Автомат, не старше 2018</button>
+        <button type="button" data-q="Хочу продать машину">Хочу продать машину</button>
+      </div>
+      <form class="composer" id="form">
+        <textarea id="input" rows="1" aria-label="Сообщение" placeholder="Что ищете или продаёте?"></textarea>
+        <button class="primary" id="send" type="submit">Отправить</button>
+      </form>
+    </section>
+    <section class="sandbox" aria-label="Каталог">
+      <div id="sandbox">
+        <div class="empty">
+          <h2>Здесь появится каталог</h2>
+          <p>Опишите машину в чате: марку, бюджет или тип кузова. Подходящие объявления откроются на этой панели.</p>
+        </div>
+      </div>
+      <div class="cmpbar" id="cmpbar" hidden></div>
+    </section>
   </main>
-
-  <script>
-    const API = "";
-    let sessionId = null;
-    let compareIds = [];
-    let currentItems = [];
-
-    const $ = (id) => document.getElementById(id);
-
-    function addMsg(role, text = "") {
-      const div = document.createElement("div");
-      div.className = `msg ${role}`;
-      div.textContent = text;
-      $("messages").appendChild(div);
-      $("messages").scrollTop = $("messages").scrollHeight;
-      return div;
-    }
-
-    function renderChips(filters) {
-      const entries = Object.entries(filters || {});
-      if (!entries.length) { $("chips").innerHTML = ""; return; }
-      const chipsHtml = entries.map(([k, v]) => `<span class="chip">${k}: ${v}</span>`).join("");
-      $("chips").innerHTML = `${chipsHtml}<button class="sec" onclick="loadCatalog({})">Сбросить</button>`;
-    }
-
-    function toggleCompare(id) {
-      if (compareIds.includes(id)) compareIds = compareIds.filter(x => x !== id);
-      else if (compareIds.length < 3) compareIds.push(id);
-      renderCatalog(currentItems);
-      renderCompare();
-    }
-
-    function renderCompare() {
-      const picked = currentItems.filter(x => compareIds.includes(x.id));
-      if (!picked.length) { $("compare-wrap").innerHTML = ""; return; }
-      const rows = ["price", "city", "year", "km", "gb", "fuel", "body"];
-      $("compare-wrap").innerHTML = `
-        <h3>Сравнение (${picked.length}/3)</h3>
-        <table>
-          <thead><tr><th>Параметр</th>${picked.map(x => `<th>${x.title}</th>`).join("")}</tr></thead>
-          <tbody>${rows.map(r => `<tr><td>${r}</td>${picked.map(x => `<td>${x.attrs?.[r] ?? x[r] ?? "-"}</td>`).join("")}</tr>`).join("")}</tbody>
-        </table>`;
-    }
-
-    function renderCatalog(items) {
-      currentItems = items || [];
-      const validIds = new Set(currentItems.map(x => x.id));
-      compareIds = compareIds.filter(id => validIds.has(id));
-      renderCompare();
-
-      if (!currentItems.length) {
-        $("catalog").innerHTML = `<div class="muted">Подходящих объявлений пока нет.</div>`;
-        return;
-      }
-      $("catalog").innerHTML = currentItems.map(car => {
-        const active = compareIds.includes(car.id);
-        return `<div class="card">
-          <strong>${car.title}</strong>
-          <div class="price">${car.price} ${car.currency || "AZN"}</div>
-          <div class="muted">${car.city} · ${car.attrs?.year ?? "-"} г. · ${car.attrs?.km ?? "-"} км</div>
-          <button class="sec" onclick="toggleCompare(${car.id})">${active ? "Убрать из сравнения" : "Сравнить"}</button>
-        </div>`;
-      }).join("");
-    }
-
-    function renderSellForm(data) {
-      const rows = Object.entries(data || {})
-        .map(([k, v]) => `<div><strong>${k}:</strong> ${v}</div>`).join("");
-      $("draft-wrap").innerHTML = `
-        <div class="draft">
-          <h3>Черновик объявления</h3>
-          ${rows}
-          <button onclick="publishDraft(${JSON.stringify(data).replace(/"/g, "&quot;")})">Опубликовать</button>
-        </div>`;
-    }
-
-    async function publishDraft(data) {
-      const { make, model, year, km, price, city, description, ...rest } = data;
-      const attrs = { make, model, year, km, ...rest };
-      const title = `${make || ""} ${model || ""} ${year || ""}`.trim() || "Авто";
-      const res = await fetch(`${API}/listings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          category_slug: "cars",
-          title,
-          description: description || `${title}, ${city || ""}`.trim(),
-          price,
-          currency: "AZN",
-          city,
-          attrs,
-        }),
-      });
-      if (res.ok) {
-        $("draft-wrap").innerHTML = `<div class="muted">Объявление опубликовано!</div>`;
-        await loadCatalog({});
-      } else {
-        $("draft-wrap").innerHTML += `<div class="muted">Ошибка публикации (${res.status}). Проверьте поля.</div>`;
-      }
-    }
-
-    async function loadCatalog(filters) {
-      renderChips(filters);
-      const clean = Object.fromEntries(
-        Object.entries(filters || {}).filter(([, v]) => v !== undefined && v !== null && v !== "")
-      );
-      const qs = new URLSearchParams({ category: "cars", ...clean }).toString();
-      const res = await fetch(`${API}/listings?${qs}`);
-      if (res.ok) renderCatalog(await res.json());
-    }
-
-    $("form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const text = $("msg").value.trim();
-      if (!text) return;
-      $("msg").value = "";
-      addMsg("user", text);
-      const botDiv = addMsg("bot", "");
-
-      const res = await fetch(`${API}/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, session_id: sessionId }),
-      });
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const parts = buf.split("\n\n");
-        buf = parts.pop();
-
-        for (const part of parts) {
-          let event = "message", dataStr = "";
-          for (const line of part.split("\n")) {
-            if (line.startsWith("event: ")) event = line.slice(7).trim();
-            if (line.startsWith("data: ")) dataStr += line.slice(6);
-          }
-          if (!dataStr) continue;
-          const payload = JSON.parse(dataStr);
-          if (event === "session") sessionId = payload.session_id;
-          if (event === "token") { botDiv.textContent += payload.text; $("messages").scrollTop = $("messages").scrollHeight; }
-          if (event === "action" && payload.type === "catalog") await loadCatalog(payload.filters);
-          if (event === "action" && payload.type === "sell_form") renderSellForm(payload.data);
-        }
-      }
-    });
-  </script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

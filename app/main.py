@@ -1,22 +1,19 @@
 from pathlib import Path
-import redis
+
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from app.core.db import engine
+from app.api.routers import auth, chat, listings, media
+from app.core import cache
 from app.core.config import settings
-from app.api.routers import auth, listings, chat, media
+from app.core.db import engine
 
 BASE_DIR = Path(__file__).resolve().parent
-MEDIA_DIR = BASE_DIR.parent / "media"
-MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+settings.media_dir.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Avto AI")
-cache = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1)
-
-app.mount("/media", StaticFiles(directory=MEDIA_DIR), name="media")
 
 
 @app.get("/")
@@ -35,7 +32,7 @@ def health():
     except Exception:
         out["postgres"] = "down"
     try:
-        cache.ping()
+        cache.client.ping()
         out["redis"] = "ok"
     except Exception:
         out["redis"] = "down"
@@ -46,3 +43,5 @@ app.include_router(auth.router)
 app.include_router(listings.router)
 app.include_router(chat.router)
 app.include_router(media.router)
+app.mount(settings.media_url, StaticFiles(directory=settings.media_dir), name="media")
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")

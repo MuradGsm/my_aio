@@ -5,10 +5,18 @@ from sqlalchemy.orm import Session
 from ..core import cache
 from ..models import Listing
 from ..repositories.listing_repo import ListingRepo
-from ..schemas.listing import ListingCreate, ListingOut
+from ..schemas.listing import ListingCreate, ListingOut, ListingUpdate
 
 
 class CategoryNotFound(Exception):
+    pass
+
+
+class ListingNotFound(Exception):
+    pass
+
+
+class NotListingOwner(Exception):
     pass
 
 
@@ -75,6 +83,7 @@ class ListingService:
             price=data.price,
             city=data.city,
             attrs=attrs,
+            photos=data.photos,
         )
         listing = self.repo.add(listing)
         cache.invalidate_listings()
@@ -85,6 +94,49 @@ class ListingService:
         if listing is None or listing.status == "hidden":
             return None
         return listing
+
+    def list_by_owner(self, owner_id: int) -> list[ListingOut]:
+        return [ListingOut.model_validate(x) for x in self.repo.list_by_owner(owner_id)]
+
+    def _get_owned(self, listing_id: int, user_id: int) -> Listing:
+        listing = self.repo.get(listing_id)
+        if listing is None:
+            raise ListingNotFound(listing_id)
+        if listing.owner_id != user_id:
+            raise NotListingOwner(listing_id)
+        return listing
+
+    def update(self, listing_id: int, user_id: int, data: ListingUpdate) -> Listing:
+        listing = self._get_owned(listing_id, user_id)
+        category = self.repo.db.get(Category, listing.category_id)  # есть всегда: внешний ключ
+
+        if data.attrs is not None:
+            listing.attrs = clean_attrs(category.fields, {**listing.attrs, **data.attrs})
+
+        if data.title is not None:
+            listing.title = data.title
+        elif data.attrs is not None:
+            listing.title = build_title(category.title, category.fields, listing.attrs)
+
+        if data.description is not None:
+            listing.description = data.description
+        if data.price is not None:
+            listing.price = data.price
+        if data.city is not None:
+            listing.city = data.city
+        if data.status is not None:
+            listing.status = data.status
+        if data.photos is not None:
+            listing.photos = data.photos
+
+        listing = self.repo.save(listing)
+        cache.invalidate_listings()
+        return listing
+
+    def delete(self, listing_id: int, user_id: int) -> None:
+        listing = self._get_owned(listing_id, user_id)
+        self.repo.remove(listing)
+        cache.invalidate_listings()
 
     def search(self, **params) -> list[ListingOut]:
         key = cache.search_key(params)
