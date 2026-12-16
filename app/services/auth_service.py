@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
 import time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -33,7 +34,7 @@ def _b64url_decode(part: str) -> bytes:
 
 
 def hash_password(password: str) -> str:
-    salt = hashlib.sha256(f"{time.time_ns()}:{password}".encode()).digest()[:16]
+    salt = secrets.token_bytes(16)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 120_000)
     return f"{salt.hex()}${dk.hex()}"
 
@@ -50,7 +51,7 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def create_access_token(user_id: int, expires_in: int = 60 * 60 * 24 * 7) -> str:
-    secret = getattr(settings, "secret_key", "dev-secret-change-me").encode("utf-8")
+    secret = settings.secret_key.encode("utf-8")
     header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
     payload = _b64url_encode(
         json.dumps({"sub": str(user_id), "exp": int(time.time()) + expires_in}, separators=(",", ":")).encode()
@@ -61,7 +62,7 @@ def create_access_token(user_id: int, expires_in: int = 60 * 60 * 24 * 7) -> str
 
 
 def decode_access_token(token: str) -> int:
-    secret = getattr(settings, "secret_key", "dev-secret-change-me").encode("utf-8")
+    secret = settings.secret_key.encode("utf-8")
     parts = token.split(".")
     if len(parts) != 3:
         raise InvalidCredentials("Некорректный токен")

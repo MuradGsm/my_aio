@@ -84,3 +84,57 @@ button, textarea { font: inherit; color: inherit; }
 .cmp th img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; display: block; }
 .cmp tr.diff td, .cmp tr.diff th { background: #fbf6e6; }
 .cmp tr.diff td.best { background: var(--sea-100); color: #0a4d5a; font-weight: 600; }
+
+.top-right { display: flex; align-items: center; gap: 8px; }
+.top-right [hidden] { display: none; }
+.username { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9db6bd; }
+.auth { width: min(360px, calc(100% - 32px)); border: 0; border-radius: 16px; padding: 20px; background: var(--card); color: var(--ink); }
+.auth::backdrop { background: rgb(12 43 51 / .6); }
+.auth form, .auth fieldset { display: flex; flex-direction: column; gap: 12px; }
+.auth fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.auth fieldset[hidden] { display: none; }
+.auth label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+.auth input { font: inherit; font-size: 16px; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.auth-tabs { display: flex; gap: 4px; }
+.auth-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 10px; color: var(--muted); cursor: pointer; }
+.auth-tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--sand); }
+.auth-tabs .auth-close { margin-left: auto; font-size: 20px; }
+.auth-err { margin: 0; font-size: 14px; color: #b3341b; white-space: pre-wrap; }
+.auth-err:empty { display: none; }
+@media (max-width: 520px) {
+  .top { padding: 10px 12px; }
+  .username { display: none; }
+  .top .ghost { padding: 6px 8px; font-size: 14px; }
+}
+
+.clip { background: none; border: 1px solid #2d5c69; color: #cfe3e7; border-radius: 12px; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; flex: none; }
+.clip:hover { background: var(--sea-800); }
+.composer textarea { min-width: 0; }
+.attach, .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+.attach { padding: 10px 16px 0; }
+.attach[hidden] { display: none; }
+.thumb { position: relative; width: 64px; height: 64px; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; background: var(--sea-100); }
+.thumb button { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 0; background: var(--sand); color: var(--sea-900); line-height: 1; cursor: pointer; }
+.sell { max-width: 560px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.sell h2 { margin: 0 0 16px; font-size: 20px; }
+.sell fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sell label, .sell .wide { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); min-width: 0; }
+.sell .wide { grid-column: 1 / -1; }
+.sell input, .sell select, .sell textarea { font: inherit; font-size: 16px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-width: 0; width: 100%; }
+.sell textarea { resize: vertical; min-height: 96px; }
+.sell .primary { grid-column: 1 / -1; }
+@media (max-width: 520px) { .sell fieldset { grid-template-columns: 1fr; } #sandbox { padding: 16px; } }
+
+.loginprompt { align-self: flex-start; }
+.sellcard { background: var(--card); color: var(--ink); border-radius: 14px; padding: 12px; }
+.sellcard h3 { margin: 2px 0 6px; font-size: 15px; font-weight: 500; }
+.sc-photos { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 10px; }
+.sc-photos img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; flex: none; }
+.sc-desc { margin: 8px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sc-err { margin: 8px 0 0; font-size: 14px; color: #b3341b; white-space: pre-wrap; }
+.sc-err:empty { display: none; }
+.sc-btns { display: flex; gap: 8px; margin-top: 12px; }
+.sc-btns .ghost { color: var(--ink); border-color: var(--line); border-radius: 12px; }
+.sc-btns .ghost:hover { background: var(--sea-100); }
+.sc-btns button:disabled { opacity: .5; cursor: default; }

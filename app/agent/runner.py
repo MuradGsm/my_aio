@@ -48,22 +48,24 @@ def with_photos(artifact: dict, sid: str) -> dict:
     return {**artifact, "data": {**artifact["data"], "photos": photos}}
 
 
-def stream_chat(message: str, session_id: str | None, photos: list[str] | None = None) -> Iterator[str]:
+def stream_chat(
+    message: str, session_id: str | None, photos: list[str] | None = None, authed: bool = False
+) -> Iterator[str]:
     sid = session_id or str(uuid4())
     yield sse("session", {"session_id": sid})
 
-    text = message
-    if photos:
-        history.save_photos(sid, photos)
-        yield sse("status", {"text": "Смотрю фото..."})
-        text += photo_hint(photos)
-
-    old = history.load(sid)
-    new = [HumanMessage(text)]
     try:
+        text = message
+        if photos:
+            history.save_photos(sid, photos)
+            yield sse("status", {"text": "Смотрю фото..."})
+            text += photo_hint(photos)
+
+        old = history.load(sid)
+        new = [HumanMessage(text)]
         stream = graph.stream(
             {"messages": [*old, *new]},
-            {"recursion_limit": 10},
+            {"recursion_limit": 10, "configurable": {"authed": authed}},
             stream_mode=["messages", "updates"],
         )
         for mode, payload in stream:

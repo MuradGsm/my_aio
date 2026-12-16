@@ -7,6 +7,7 @@ from app.api.deps import CurrentUserDep, ListingServiceDep
 from app.schemas.listing import City, ListingCreate, ListingOut, ListingUpdate
 from app.services.listing_service import (
     CategoryNotFound,
+    ForeignPhoto,
     InvalidAttrs,
     ListingNotFound,
     NotListingOwner,
@@ -19,6 +20,8 @@ router = APIRouter(prefix="/listings", tags=["listings"])
 def create_listing(data: ListingCreate, service: ListingServiceDep, current_user: CurrentUserDep):
     try:
         return service.create(data, owner_id=current_user.id)
+    except ForeignPhoto as e:
+        raise HTTPException(422, str(e))
     except CategoryNotFound:
         raise HTTPException(404, "Категория не найдена")
     except InvalidAttrs as e:
@@ -86,6 +89,8 @@ def update_listing(
         raise HTTPException(404, "Объявление не найдено")
     except NotListingOwner:
         raise HTTPException(403, "Нет прав на изменение этого объявления")
+    except ForeignPhoto as e:
+        raise HTTPException(422, str(e))
     except InvalidAttrs as e:
         raise HTTPException(422, e.errors)
 

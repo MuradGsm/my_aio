@@ -3,9 +3,10 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from ..core import cache
-from ..models import Listing
+from ..models import Category, Listing
 from ..repositories.listing_repo import ListingRepo
 from ..schemas.listing import ListingCreate, ListingOut, ListingUpdate
+from .media_service import owns_photo
 
 
 class CategoryNotFound(Exception):
@@ -18,6 +19,15 @@ class ListingNotFound(Exception):
 
 class NotListingOwner(Exception):
     pass
+
+
+class ForeignPhoto(Exception):
+    pass
+
+
+def check_photo_owner(urls: list[str], user_id: int) -> None:
+    if not all(owns_photo(url, user_id) for url in urls):
+        raise ForeignPhoto("Можно прикреплять только свои фото. Загрузите их заново.")
 
 
 class InvalidAttrs(Exception):
@@ -73,6 +83,8 @@ class ListingService:
         cat = self.repo.get_category(data.category)
         if cat is None:
             raise CategoryNotFound(data.category)
+        if owner_id is not None:
+            check_photo_owner(data.photos, owner_id)
         attrs = clean_attrs(cat.fields, data.attrs)
         title = data.title or build_title(cat.title, cat.fields, attrs)
         listing = Listing(
@@ -109,6 +121,8 @@ class ListingService:
     def update(self, listing_id: int, user_id: int, data: ListingUpdate) -> Listing:
         listing = self._get_owned(listing_id, user_id)
         category = self.repo.db.get(Category, listing.category_id)  # есть всегда: внешний ключ
+        if data.photos is not None:
+            check_photo_owner([u for u in data.photos if u not in listing.photos], user_id)
 
         if data.attrs is not None:
             listing.attrs = clean_attrs(category.fields, {**listing.attrs, **data.attrs})

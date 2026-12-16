@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]  # корень проекта
@@ -15,6 +16,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://avto:avto@localhost:5432/avto"
     redis_url: str = "redis://localhost:6379/0"
     anthropic_api_key: str = ""
+    secret_key: str = Field(min_length=32)
 
     media_dir: Path = BASE_DIR / "media"
     media_url: str = "/media"

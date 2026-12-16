@@ -1,5 +1,6 @@
 from typing import Literal
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.core.db import SessionLocal
@@ -53,6 +54,7 @@ def search_cars(
 
 @tool(response_format="content_and_artifact")
 def fill_sell_form(
+    config: RunnableConfig,
     make: str | None = None,
     model: str | None = None,
     year: int | None = None,
@@ -66,6 +68,11 @@ def fill_sell_form(
 ):
     """Заполняет форму продажи авто. Передавай все известные из диалога данные.
     Ничего не выдумывай. Объявление не публикует."""
+    if not config.get("configurable", {}).get("authed"):
+        return (
+            "Пользователь не вошёл в аккаунт. Попроси его войти по кнопке в чате и пока ничего не спрашивай.",
+            {"type": "login"},
+        )
     values = {
         "make": make, "model": model, "year": year, "km": km,
         "price": price, "city": city, "gb": gb, "fuel": fuel,

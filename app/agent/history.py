@@ -5,6 +5,7 @@ from langchain_core.messages import BaseMessage, messages_from_dict, messages_to
 from redis import RedisError
 
 from app.core.cache import client
+from app.core.config import settings
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +47,8 @@ def _photos_key(session_id: str) -> str:
 
 def save_photos(session_id: str, photos: list[str]) -> None:
     try:
-        client.setex(_photos_key(session_id), TTL, json.dumps(photos))
+        merged = list(dict.fromkeys([*load_photos(session_id), *photos]))[: settings.max_photos]
+        client.setex(_photos_key(session_id), TTL, json.dumps(merged))
     except RedisError as e:
         log.warning("Не удалось сохранить фото сессии: %s", e)
 
