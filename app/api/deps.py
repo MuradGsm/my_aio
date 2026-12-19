@@ -38,7 +38,8 @@ def get_optional_user(
         user_id = decode_access_token(token)
     except InvalidCredentials:
         return None
-    return db.get(User, user_id)
+    user = db.get(User, user_id)
+    return None if user is None or user.is_banned else user
 
 
 def get_current_user(
@@ -55,6 +56,14 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Пользователь не найден")
+    if user.is_banned:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Аккаунт заблокирован")
+    return user
+
+
+def get_admin_user(user: Annotated[User, Depends(get_current_user)]) -> User:
+    if not user.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Только для администраторов")
     return user
 
 

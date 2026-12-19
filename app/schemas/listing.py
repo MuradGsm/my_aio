@@ -3,10 +3,11 @@ import re
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.cities import normalize_city
 from app.core.config import settings
 
 PHOTO_URL_RE = re.compile(rf"^{re.escape(settings.media_url)}/photos/[0-9a-f]{{32}}\.(jpg|png|webp)$")
@@ -24,22 +25,25 @@ def check_photo_urls(urls: list[str] | None) -> list[str] | None:
             raise ValueError(f"Фото не найдено: {url}")
     return urls
 
-City = Literal["Баку", "Сумгаит", "Гянджа", "Мингечевир"]
+City = Annotated[str, AfterValidator(normalize_city)]  # список в app/core/cities.py
 ListingStatus = Literal["active", "sold", "hidden"]
+Currency = Literal["AZN", "USD", "EUR"]
+PriceType = Literal["fixed", "negotiable", "none"]  # fixed: цена указана; negotiable: «договорная»; none: цена не применяется
 
 
 class SellerOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    name: str
-    phone: str
+    name: str  # телефон отдаётся отдельно: GET /listings/{id}/phone
 
 
 class ListingCreate(BaseModel):
     category: str = Field(examples=["cars"])          # slug категории
     title: str | None = Field(default=None, max_length=150)  # если пусто, соберём сами
     description: str = Field(default="", max_length=2000)
-    price: Decimal = Field(gt=0, le=10_000_000)
+    price: Decimal | None = Field(default=None, gt=0, le=10_000_000)
+    price_type: PriceType = "fixed"
+    currency: Currency = "AZN"
     city: City
     attrs: dict = Field(default_factory=dict)         # поля категории (марка, год...)
     photos: list[str] = Field(default_factory=list, max_length=10)
@@ -49,10 +53,20 @@ class ListingCreate(BaseModel):
     def _check_photos(cls, v):
         return check_photo_urls(v)
 
+    @model_validator(mode="after")
+    def _check_price(self):
+        if self.price_type in ("negotiable", "none"):
+            self.price = None
+        elif self.price is None:
+            raise ValueError("Укажите цену или выберите «договорная»")
+        return self
+
 class ListingUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=150)
     description: str | None = Field(default=None, max_length=2000)
     price: Decimal | None = Field(default=None, gt=0, le=10_000_000)
+    price_type: PriceType | None = None
+    currency: Currency | None = None
     city: City | None = None
     status: ListingStatus | None = None
     attrs: dict | None = None
@@ -73,7 +87,8 @@ class ListingOut(BaseModel):
     seller: SellerOut | None = None
     title: str
     description: str
-    price: Decimal
+    price: Decimal | None = None
+    price_type: str = "fixed"
     currency: str
     city: str
     status: str

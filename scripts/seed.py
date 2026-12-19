@@ -2,20 +2,13 @@ from decimal import Decimal
 
 from sqlalchemy import func, select
 
+from app.categories import CATEGORIES
 from app.core.db import SessionLocal
 from app.models import Category, Listing
 from app.schemas.listing import ListingCreate
 from app.services.listing_service import ListingService
 
-FIELDS = [
-    {"key": "make", "label": "Марка", "type": "str", "required": True, "in_title": True},
-    {"key": "model", "label": "Модель", "type": "str", "required": True, "in_title": True},
-    {"key": "year", "label": "Год", "type": "int", "min": 1950, "max": 2027, "required": True, "in_title": True},
-    {"key": "km", "label": "Пробег", "type": "int", "min": 0, "max": 2_000_000, "required": True},
-    {"key": "gb", "label": "Коробка", "type": "enum", "values": ["Автомат", "Механика"]},
-    {"key": "fuel", "label": "Топливо", "type": "enum", "values": ["Бензин", "Дизель", "Гибрид"]},
-    {"key": "body", "label": "Кузов", "type": "enum", "values": ["Седан", "Внедорожник", "Хэтчбек"]},
-]
+FIELDS = CATEGORIES["cars"]["fields"]
 
 CARS = [
     ("BMW", "320", "Седан", "Дизель", 2014, 22000),

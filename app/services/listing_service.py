@@ -1,7 +1,11 @@
+import math
+import re
 from decimal import Decimal
+from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
+from ..categories import CATEGORIES
 from ..core import cache
 from ..models import Category, Listing
 from ..repositories.listing_repo import ListingRepo
@@ -30,48 +34,203 @@ def check_photo_owner(urls: list[str], user_id: int) -> None:
         raise ForeignPhoto("Можно прикреплять только свои фото. Загрузите их заново.")
 
 
+class ListingBlocked(Exception):
+    pass
+
+
+class InvalidFilters(Exception):
+    pass
+
+
 class InvalidAttrs(Exception):
     def __init__(self, errors: list[str]):
         self.errors = errors
         super().__init__("; ".join(errors))
 
 
+_HOST = re.compile(r"^[\w-]+(\.[\w-]+)+(:\d{1,5})?$")
+
+
+def _clean_url(v) -> str:
+    """Только http/https. Адрес без схемы получает https://. javascript:, data: и т.п. отклоняются."""
+    s = str(v).strip()
+    if not s or len(s) > 300 or re.search(r"\s", s):
+        raise ValueError("неверная ссылка")
+    low = s.lower()
+    if re.match(r"^[a-z][a-z0-9+.-]*:", low) and not low.startswith(("http://", "https://")) and not re.match(r"^[\w.-]+:\d+", low):
+        raise ValueError("только ссылки http и https")
+    if not low.startswith(("http://", "https://")):
+        s = "https://" + s
+    host = urlparse(s).netloc.lower()
+    if "@" in host or not _HOST.match(host):
+        raise ValueError("неверная ссылка")
+    return s
+
+
+def _clean_list(f: dict, v) -> list[str]:
+    raw = v if isinstance(v, list) else re.split(r"[\n;]+", str(v))
+    items = list(dict.fromkeys(str(x).strip()[: f.get("max_len", 80)] for x in raw if str(x).strip()))
+    if len(items) > f.get("max_items", 20):
+        raise ValueError(f"не больше {f.get('max_items', 20)} пунктов")
+    return items
+
+
+def _clean_value(f: dict, v):
+    """Приводит значение к типу поля. ValueError с текстом, если не подходит."""
+    kind = f["type"]
+    if kind in ("int", "float"):
+        try:
+            if isinstance(v, bool):
+                raise ValueError
+            v = int(v) if kind == "int" else float(str(v).replace(",", "."))
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("нужно число") from None
+        if not math.isfinite(v):
+            raise ValueError("нужно число")
+        if v < f.get("min", v) or v > f.get("max", v):
+            raise ValueError(f"от {f.get('min')} до {f.get('max')}")
+        return v
+    if kind == "bool":
+        b = {"true": True, "1": True, "false": False, "0": False}.get(str(v).lower())
+        if b is None:
+            raise ValueError("нужно true или false")
+        return b
+    if kind == "enum":
+        if v not in f["values"]:
+            raise ValueError(f"одно из {', '.join(f['values'])}")
+        return v
+    if kind == "multi":
+        items = v.split(",") if isinstance(v, str) else v
+        if not isinstance(items, list) or any(x not in f["values"] for x in items):
+            raise ValueError(f"значения из списка: {', '.join(f['values'])}")
+        return list(dict.fromkeys(items))
+    if kind == "url":
+        return _clean_url(v)
+    if kind == "list":
+        return _clean_list(f, v)
+    return str(v).strip()[: f.get("max_len", 60)]
+
+
+def is_active(f: dict, values: dict) -> bool:
+    """Условное поле (show_if) активно, если все управляющие поля имеют нужные значения."""
+    return all(values.get(k) in allowed for k, allowed in f.get("show_if", {}).items())
+
+
 def clean_attrs(fields: list[dict], attrs: dict) -> dict:
-    """Проверяет поля объявления по описанию категории и приводит типы."""
+    """Проверяет поля объявления по описанию категории и приводит типы.
+    Поля с show_if вне условия не обязательны, их значения отбрасываются."""
     known = {f["key"]: f for f in fields}
     errors = [f"Неизвестное поле: {k}" for k in attrs if k not in known]
     out: dict = {}
     for key, f in known.items():
+        if not is_active(f, out):  # управляющие поля стоят в списке выше, они уже в out
+            continue
         v = attrs.get(key)
         label = f.get("label", key)
-        if v is None or v == "":
+        if isinstance(v, str):
+            v = v.strip()
+        if v is None or v == "" or v == []:
             if f.get("required"):
                 errors.append(f"Укажите поле: {label}")
             continue
-        kind = f["type"]
-        if kind == "int":
-            try:
-                v = int(v)
-            except (TypeError, ValueError):
-                errors.append(f"{label}: нужно число")
-                continue
-            if v < f.get("min", v) or v > f.get("max", v):
-                errors.append(f"{label}: от {f.get('min')} до {f.get('max')}")
-                continue
-        elif kind == "enum":
-            if v not in f["values"]:
-                errors.append(f"{label}: одно из {', '.join(f['values'])}")
-                continue
-        else:
-            v = str(v).strip()[:60]
-        out[key] = v
+        try:
+            out[key] = _clean_value(f, v)
+        except ValueError as e:
+            errors.append(f"{label}: {e}")
+    for key, f in known.items():  # lte: значение не больше другого поля (этаж <= этажей в здании)
+        other = f.get("lte")
+        if other and key in out and other in out and out[key] > out[other]:
+            errors.append(f"{f.get('label', key)}: не больше, чем «{known[other].get('label', other)}»")
     if errors:
         raise InvalidAttrs(errors)
     return out
 
 
+def parse_filters(fields: list[dict], raw: dict) -> list[tuple[str, str, object]]:
+    """{'year_min': '2015', 'credit': 'true'} -> [(поле, операция, значение)]."""
+    allowed: dict[str, tuple[dict, str]] = {}
+    for f in fields:
+        if f.get("no_filter") or f["type"] in ("url", "list"):  # свободный текст: ищется через q
+            continue
+        if f["type"] in ("int", "float"):
+            allowed[f"{f['key']}_min"] = (f, "min")
+            allowed[f"{f['key']}_max"] = (f, "max")
+        else:
+            allowed[f["key"]] = (f, {"str": "text"}.get(f["type"], "contains"))
+    out = []
+    for name, v in raw.items():
+        if v is None or v == "" or v == []:
+            continue
+        if name not in allowed:
+            raise InvalidFilters(f"Неизвестный фильтр: {name}")
+        f, op = allowed[name]
+        try:
+            out.append((f["key"], op, _clean_value(f, v)))
+        except ValueError as e:
+            raise InvalidFilters(f"{name}: {e}") from None
+    by = {(k, op): v for k, op, v in out}
+    for (k, op), v in by.items():
+        if op == "min" and (k, "max") in by and v > by[k, "max"]:
+            raise InvalidFilters(f"{k}_min больше {k}_max")
+    return out
+
+
+DEFAULT_PRICE_TYPES = ["fixed", "negotiable"]
+
+
+def price_types_for(slug: str) -> list[str]:
+    return CATEGORIES.get(slug, {}).get("price_types", DEFAULT_PRICE_TYPES)
+
+
+def fit_price(slug: str, price: Decimal | None, price_type: str) -> tuple[Decimal | None, str]:
+    """Приводит цену к правилам раздела. В разделах без цены (организации, рестораны) цена отбрасывается."""
+    allowed = price_types_for(slug)
+    if price_type not in allowed:
+        if "fixed" in allowed:
+            raise InvalidAttrs(["Для этого раздела такой тип цены не подходит"])
+        return None, allowed[0]
+    if price_type != "fixed":
+        return None, price_type
+    if price is None:
+        raise InvalidAttrs(["Укажите цену или выберите «договорная»"])
+    return price, price_type
+
+
+def check_price_links(fields: list[dict], attrs: dict, price: Decimal | None) -> None:
+    """gte_price: числовое поле не меньше цены (зарплата «до» не меньше зарплаты «от»)."""
+    errors = [
+        f"{f.get('label', f['key'])}: не меньше, чем цена"
+        for f in fields
+        if f.get("gte_price") and f["key"] in attrs and price is not None and Decimal(str(attrs[f["key"]])) < price
+    ]
+    if errors:
+        raise InvalidAttrs(errors)
+
+
+def resolve_price(listing: Listing, data: ListingUpdate) -> tuple[Decimal | None, str]:
+    """Итоговые (price, price_type) после правки. Цена без типа в запросе значит fixed."""
+    price = data.price if data.price is not None else listing.price
+    if data.price_type is not None:
+        price_type = data.price_type
+    elif data.price is not None:
+        price_type = "fixed"
+    else:
+        price_type = listing.price_type
+    if price_type in ("negotiable", "none"):
+        return None, price_type
+    if price is None:
+        raise InvalidAttrs(["Укажите цену или выберите «договорная»"])
+    return price, price_type
+
+
+def _title_part(f: dict, v) -> str:
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return f.get("title_fmt", "{}").format(v)
+
+
 def build_title(category_title: str, fields: list[dict], attrs: dict) -> str:
-    parts = [str(attrs[f["key"]]) for f in fields if f.get("in_title") and f["key"] in attrs]
+    parts = [_title_part(f, attrs[f["key"]]) for f in fields if f.get("in_title") and f["key"] in attrs]
     return (" ".join(parts) or category_title)[:150]
 
 
@@ -86,13 +245,17 @@ class ListingService:
         if owner_id is not None:
             check_photo_owner(data.photos, owner_id)
         attrs = clean_attrs(cat.fields, data.attrs)
+        price, price_type = fit_price(cat.slug, data.price, data.price_type)
+        check_price_links(cat.fields, attrs, price)
         title = data.title or build_title(cat.title, cat.fields, attrs)
         listing = Listing(
             category_id=cat.id,
             owner_id=owner_id,
             title=title,
             description=data.description,
-            price=data.price,
+            price=price,
+            price_type=price_type,
+            currency=data.currency,
             city=data.city,
             attrs=attrs,
             photos=data.photos,
@@ -103,7 +266,9 @@ class ListingService:
 
     def get(self, listing_id: int) -> Listing | None:
         listing = self.repo.get(listing_id)
-        if listing is None or listing.status == "hidden":
+        if listing is None or listing.status in ("hidden", "blocked"):
+            return None
+        if listing.owner is not None and listing.owner.is_banned:
             return None
         return listing
 
@@ -120,22 +285,29 @@ class ListingService:
 
     def update(self, listing_id: int, user_id: int, data: ListingUpdate) -> Listing:
         listing = self._get_owned(listing_id, user_id)
+        if listing.status == "blocked" and data.status is not None:
+            raise ListingBlocked(listing_id)
         category = self.repo.db.get(Category, listing.category_id)  # есть всегда: внешний ключ
         if data.photos is not None:
             check_photo_owner([u for u in data.photos if u not in listing.photos], user_id)
+        price, price_type = fit_price(category.slug, *resolve_price(listing, data))
+        attrs = (
+            clean_attrs(category.fields, {**listing.attrs, **data.attrs}) if data.attrs is not None else listing.attrs
+        )
+        check_price_links(category.fields, attrs, price)
 
         if data.attrs is not None:
-            listing.attrs = clean_attrs(category.fields, {**listing.attrs, **data.attrs})
-
+            listing.attrs = attrs
         if data.title is not None:
             listing.title = data.title
         elif data.attrs is not None:
-            listing.title = build_title(category.title, category.fields, listing.attrs)
+            listing.title = build_title(category.title, category.fields, attrs)
 
         if data.description is not None:
             listing.description = data.description
-        if data.price is not None:
-            listing.price = data.price
+        listing.price, listing.price_type = price, price_type
+        if data.currency is not None:
+            listing.currency = data.currency
         if data.city is not None:
             listing.city = data.city
         if data.status is not None:
@@ -172,36 +344,30 @@ class ListingService:
         price_max: Decimal | None = None,
         limit: int = 20,
         offset: int = 0,
-        make: str | None = None,
-        model: str | None = None,
-        gb: str | None = None,
-        fuel: str | None = None,
-        body: str | None = None,
-        year_min: int | None = None,
-        year_max: int | None = None,
-        km_max: int | None = None,
         sort: str = "newest",
+        filters: dict | None = None,
+        q: str | None = None,
     ) -> list[Listing]:
-        category_id = None
+        cat = None
         if category:
             cat = self.repo.get_category(category)
             if cat is None:
                 raise CategoryNotFound(category)
-            category_id = cat.id
+        fields = cat.fields if cat else []
 
-        exact = {"make": make, "model": model, "gb": gb, "fuel": fuel, "body": body}
-        attrs = {k: v.strip() for k, v in exact.items() if v and v.strip()}
+        sorts = {"newest", "price_asc", "price_desc"}
+        sorts |= {f"{f['key']}_{d}" for f in fields if f.get("sortable") for d in ("asc", "desc")}
+        if sort not in sorts:
+            raise InvalidFilters(f"sort: одно из {', '.join(sorted(sorts))}")
 
         return self.repo.list_active(
-            category_id=category_id,
+            category_id=cat.id if cat else None,
             city=city,
             price_min=price_min,
             price_max=price_max,
             limit=max(1, min(limit, 50)),
             offset=max(0, offset),
-            attrs=attrs,
-            year_min=year_min,
-            year_max=year_max,
-            km_max=km_max,
+            filters=parse_filters(fields, filters or {}),
             sort=sort,
+            q=q,
         )

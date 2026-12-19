@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from app.api.routers import auth, chat, listings, media
+from app.api.routers import admin, auth, categories, chat, chats, favorites, listings, media, messages
 from app.core import cache
 from app.core.config import settings
 from app.core.db import engine
@@ -41,7 +41,12 @@ def health():
 
 app.include_router(auth.router)
 app.include_router(listings.router)
+app.include_router(categories.router)
+app.include_router(admin.router)
 app.include_router(chat.router)
+app.include_router(chats.router)
+app.include_router(favorites.router)
+app.include_router(messages.router)
 app.include_router(media.router)
 app.mount(settings.media_url, StaticFiles(directory=settings.media_dir), name="media")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")

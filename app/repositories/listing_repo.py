@@ -1,20 +1,52 @@
 from decimal import Decimal
 
-from sqlalchemy import Integer, select
+from sqlalchemy import Numeric, case, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import Category, Listing
+from ..core.config import settings
+from ..models import Category, Listing, User
 
-year = Listing.attrs["year"].astext.cast(Integer)
-km = Listing.attrs["km"].astext.cast(Integer)
 
-SORTS = {
-    "newest": Listing.created_at.desc(),
-    "price_asc": Listing.price.asc(),
-    "price_desc": Listing.price.desc(),
-    "year_desc": year.desc().nulls_last(),
-    "km_asc": km.asc().nulls_last(),
-}
+def price_azn():
+    """Цена в манатах: для фильтра и сортировки объявлений в разных валютах."""
+    rate = case(
+        (Listing.currency == "USD", Decimal(str(settings.usd_rate))),
+        (Listing.currency == "EUR", Decimal(str(settings.eur_rate))),
+        else_=Decimal(1),
+    )
+    return Listing.price * rate
+
+
+def number(key: str):
+    return Listing.attrs[key].astext.cast(Numeric)
+
+
+def condition(key: str, op: str, value):
+    if op == "min":
+        return number(key) >= value
+    if op == "max":
+        return number(key) <= value
+    if op == "text":  # без учёта регистра: bmw == BMW
+        return func.lower(Listing.attrs[key].astext) == func.lower(value)
+    return Listing.attrs.contains({key: value})  # enum, bool, multi (все отмеченные)
+
+
+def keywords(q: str):
+    """Каждое слово (до 6) должно встретиться в названии или описании, без учёта регистра."""
+    conds = []
+    for word in q.split()[:6]:
+        esc = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{esc}%"
+        conds.append(or_(Listing.title.ilike(like, escape="\\"), Listing.description.ilike(like, escape="\\")))
+    return conds
+
+
+def ordering(sort: str):
+    if sort == "newest":
+        return Listing.created_at.desc()
+    key, _, direction = sort.rpartition("_")
+    col = price_azn() if key == "price" else number(key)
+    return (col.desc() if direction == "desc" else col.asc()).nulls_last()
 
 
 class ListingRepo:
@@ -61,29 +93,23 @@ class ListingRepo:
         price_max: Decimal | None = None,
         limit: int = 20,
         offset: int = 0,
-        attrs: dict | None = None,
-        year_min: int | None = None,
-        year_max: int | None = None,
-        km_max: int | None = None,
+        filters: list[tuple[str, str, object]] | None = None,
         sort: str = "newest",
+        q: str | None = None,
     ) -> list[Listing]:
-        q = select(Listing).options(joinedload(Listing.owner)).where(Listing.status == "active")
+        stmt = select(Listing).options(joinedload(Listing.owner)).where(Listing.status == "active")
+        stmt = stmt.where(or_(Listing.owner_id.is_(None), ~Listing.owner.has(User.is_banned)))
         if category_id is not None:
-            q = q.where(Listing.category_id == category_id)
+            stmt = stmt.where(Listing.category_id == category_id)
         if city:
-            q = q.where(Listing.city == city)
+            stmt = stmt.where(Listing.city == city)
         if price_min is not None:
-            q = q.where(Listing.price >= price_min)
+            stmt = stmt.where(price_azn() >= price_min)
         if price_max is not None:
-            q = q.where(Listing.price <= price_max)
-        if attrs:
-            q = q.where(Listing.attrs.contains(attrs))
-        if year_min is not None:
-            q = q.where(year >= year_min)
-        if year_max is not None:
-            q = q.where(year <= year_max)
-        if km_max is not None:
-            q = q.where(km <= km_max)
-        order = SORTS.get(sort, SORTS["newest"])
-        q = q.order_by(order, Listing.id.desc()).limit(limit).offset(offset)
-        return list(self.db.scalars(q))
+            stmt = stmt.where(price_azn() <= price_max)
+        for key, op, value in filters or []:
+            stmt = stmt.where(condition(key, op, value))
+        for cond in keywords(q) if q else []:
+            stmt = stmt.where(cond)
+        stmt = stmt.order_by(ordering(sort), Listing.id.desc()).limit(limit).offset(offset)
+        return list(self.db.scalars(stmt))

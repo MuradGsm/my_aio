@@ -14,11 +14,21 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class ForgotRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=6, max_length=128)
+
+
 class UserOut(BaseModel):
     id: int
     email: str
     name: str
     phone: str
+    is_admin: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}

@@ -1,14 +1,21 @@
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import CurrentUserDep, ListingServiceDep
+from app.api.deps import CurrentUserDep, DbDep, ListingServiceDep
+from app.core.cities import cities_for_api
+from app.core.ratelimit import limit_auth
+from app.models.listing import Report
 from app.schemas.listing import City, ListingCreate, ListingOut, ListingUpdate
 from app.services.listing_service import (
     CategoryNotFound,
     ForeignPhoto,
     InvalidAttrs,
+    InvalidFilters,
+    ListingBlocked,
     ListingNotFound,
     NotListingOwner,
 )
@@ -28,44 +35,48 @@ def create_listing(data: ListingCreate, service: ListingServiceDep, current_user
         raise HTTPException(422, e.errors)
 
 
+@router.get("/cities")
+def list_cities():
+    """Города и районы для форм и фильтров: [{"ru": "Баку", "az": "Bakı"}, ...]."""
+    return cities_for_api()
+
+
 @router.get("/my", response_model=list[ListingOut])
 def my_listings(service: ListingServiceDep, current_user: CurrentUserDep):
     return service.list_by_owner(current_user.id)
 
 
+COMMON_PARAMS = {"category", "city", "price_min", "price_max", "sort", "limit", "offset", "q"}
+
+
 @router.get("", response_model=list[ListingOut])
 def list_listings(
+    request: Request,
     service: ListingServiceDep,
     category: str | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
     city: City | None = None,
     price_min: Annotated[Decimal | None, Query(ge=0)] = None,
     price_max: Annotated[Decimal | None, Query(ge=0)] = None,
-    make: str | None = None,
-    model: str | None = None,
-    gb: Literal["Автомат", "Механика"] | None = None,
-    fuel: Literal["Бензин", "Дизель", "Гибрид"] | None = None,
-    body: Literal["Седан", "Внедорожник", "Хэтчбек"] | None = None,
-    year_min: Annotated[int | None, Query(ge=1900, le=2100)] = None,
-    year_max: Annotated[int | None, Query(ge=1900, le=2100)] = None,
-    km_max: Annotated[int | None, Query(ge=0, le=5_000_000)] = None,
-    sort: Literal["newest", "price_asc", "price_desc", "year_desc", "km_asc"] = "newest",
+    sort: str = "newest",
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
+    """q: слова для поиска по названию и описанию. Цена в AZN. Остальные параметры зависят от категории (см. /categories/{slug}):
+    числовые поля -> <key>_min, <key>_max; остальные -> <key>. Несколько значений multi через запятую."""
     if price_min is not None and price_max is not None and price_min > price_max:
         raise HTTPException(422, "price_min больше price_max")
-    if year_min is not None and year_max is not None and year_min > year_max:
-        raise HTTPException(422, "year_min больше year_max")
+    filters = {k: v for k, v in request.query_params.items() if k not in COMMON_PARAMS}
     try:
         return service.search(
             category=category, city=city,
             price_min=price_min, price_max=price_max,
-            limit=limit, offset=offset,
-            make=make, model=model, gb=gb, fuel=fuel, body=body,
-            year_min=year_min, year_max=year_max, km_max=km_max, sort=sort,
+            limit=limit, offset=offset, sort=sort, filters=filters, q=(q or "").strip() or None,
         )
     except CategoryNotFound:
         raise HTTPException(404, "Категория не найдена")
+    except InvalidFilters as e:
+        raise HTTPException(422, str(e))
 
 
 @router.get("/{listing_id}", response_model=ListingOut)
@@ -74,6 +85,42 @@ def get_listing(listing_id: int, service: ListingServiceDep):
     if listing is None:
         raise HTTPException(404, "Объявление не найдено")
     return listing
+
+
+@router.get("/{listing_id}/phone")
+def get_listing_phone(listing_id: int, service: ListingServiceDep):
+    listing = service.get(listing_id)
+    if listing is None or listing.owner is None or not listing.owner.phone:
+        raise HTTPException(404, "Номер не указан")
+    return {"phone": listing.owner.phone}
+
+
+class ReportCreate(BaseModel):
+    reason: Literal["fraud", "wrong_info", "sold", "duplicate", "offensive", "other"]
+    comment: str = Field(default="", max_length=500)
+
+
+@router.post("/{listing_id}/report", status_code=status.HTTP_201_CREATED)
+def report_listing(
+    listing_id: int,
+    data: ReportCreate,
+    service: ListingServiceDep,
+    db: DbDep,
+    current_user: CurrentUserDep,
+):
+    limit_auth((f"report:{current_user.id}", 10, 3600))
+    listing = service.get(listing_id)
+    if listing is None:
+        raise HTTPException(404, "Объявление не найдено")
+    if listing.owner_id == current_user.id:
+        raise HTTPException(422, "Это ваше объявление")
+    db.add(Report(listing_id=listing_id, user_id=current_user.id, reason=data.reason, comment=data.comment.strip()))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Вы уже жаловались на это объявление")
+    return {"message": "Жалоба отправлена"}
 
 
 @router.patch("/{listing_id}", response_model=ListingOut)
@@ -89,6 +136,8 @@ def update_listing(
         raise HTTPException(404, "Объявление не найдено")
     except NotListingOwner:
         raise HTTPException(403, "Нет прав на изменение этого объявления")
+    except ListingBlocked:
+        raise HTTPException(403, "Объявление заблокировано модератором")
     except ForeignPhoto as e:
         raise HTTPException(422, str(e))
     except InvalidAttrs as e:

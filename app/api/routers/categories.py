@@ -1,0 +1,27 @@
+from fastapi import APIRouter, HTTPException
+from sqlalchemy import select
+
+from app.api.deps import DbDep
+from app.categories import CATEGORIES
+from app.models import Category
+
+router = APIRouter(prefix="/categories", tags=["categories"])
+
+
+def _out(c: Category) -> dict:
+    # price_types: какие типы цены допустимы (fixed, negotiable, none); берутся из кода категории
+    price_types = CATEGORIES.get(c.slug, {}).get("price_types", ["fixed", "negotiable"])
+    return {"slug": c.slug, "title": c.title, "fields": c.fields, "price_types": price_types}
+
+
+@router.get("")
+def list_categories(db: DbDep):
+    return [_out(c) for c in db.scalars(select(Category).order_by(Category.id))]
+
+
+@router.get("/{slug}")
+def get_category(slug: str, db: DbDep):
+    cat = db.scalar(select(Category).where(Category.slug == slug))
+    if cat is None:
+        raise HTTPException(404, "Категория не найдена")
+    return _out(cat)

@@ -1,0 +1,99 @@
+"""Модерация. Все эндпоинты только для админов."""
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select, update
+from sqlalchemy.orm import joinedload
+
+from app.api.deps import DbDep, get_admin_user
+from app.core import cache
+from app.models.listing import Listing, Report
+from app.models.user import User
+
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin_user)])
+
+
+def _user(u: User | None) -> dict | None:
+    if u is None:
+        return None
+    return {"id": u.id, "email": u.email, "name": u.name, "is_admin": u.is_admin, "is_banned": u.is_banned}
+
+
+def _listing(x: Listing) -> dict:
+    return {
+        "id": x.id, "title": x.title, "description": x.description, "price": None if x.price is None else str(x.price),
+        "price_type": x.price_type, "currency": x.currency, "city": x.city, "status": x.status, "photos": x.photos,
+        "owner": _user(x.owner),
+    }
+
+
+@router.get("/overview")
+def overview(db: DbDep):
+    reports = db.scalars(
+        select(Report)
+        .options(joinedload(Report.listing).joinedload(Listing.owner))
+        .where(Report.status == "open")
+        .order_by(Report.created_at)
+        .limit(200)
+    )
+    blocked = db.scalars(
+        select(Listing).options(joinedload(Listing.owner)).where(Listing.status == "blocked").order_by(Listing.id.desc())
+    )
+    banned = db.scalars(select(User).where(User.is_banned).order_by(User.id.desc()))
+    return {
+        "reports": [
+            {"id": r.id, "reason": r.reason, "comment": r.comment, "created_at": r.created_at, "listing": _listing(r.listing)}
+            for r in reports
+        ],
+        "blocked": [_listing(x) for x in blocked],
+        "banned": [_user(u) for u in banned],
+    }
+
+
+@router.post("/reports/{report_id}/dismiss", status_code=204)
+def dismiss(report_id: int, db: DbDep):
+    report = db.get(Report, report_id)
+    if report is None:
+        raise HTTPException(404, "Жалоба не найдена")
+    report.status = "closed"
+    db.commit()
+
+
+@router.post("/listings/{listing_id}/block", status_code=204)
+def block(listing_id: int, db: DbDep):
+    listing = db.get(Listing, listing_id)
+    if listing is None:
+        raise HTTPException(404, "Объявление не найдено")
+    listing.status = "blocked"
+    db.execute(update(Report).where(Report.listing_id == listing_id).values(status="closed"))
+    db.commit()
+    cache.invalidate_listings()
+
+
+@router.post("/listings/{listing_id}/unblock", status_code=204)
+def unblock(listing_id: int, db: DbDep):
+    listing = db.get(Listing, listing_id)
+    if listing is None:
+        raise HTTPException(404, "Объявление не найдено")
+    if listing.status == "blocked":
+        listing.status = "hidden"  # публиковать снова решает владелец
+        db.commit()
+
+
+def _set_ban(db, user_id: int, banned: bool) -> None:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "Пользователь не найден")
+    if banned and user.is_admin:
+        raise HTTPException(422, "Админа забанить нельзя")
+    user.is_banned = banned
+    db.commit()
+    cache.invalidate_listings()
+
+
+@router.post("/users/{user_id}/ban", status_code=204)
+def ban(user_id: int, db: DbDep):
+    _set_ban(db, user_id, True)
+
+
+@router.post("/users/{user_id}/unban", status_code=204)
+def unban(user_id: int, db: DbDep):
+    _set_ban(db, user_id, False)

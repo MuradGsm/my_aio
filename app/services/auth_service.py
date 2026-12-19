@@ -4,9 +4,11 @@ import hmac
 import json
 import secrets
 import time
+from redis import RedisError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import cache
 from app.core.config import settings
 from app.models.user import User
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserOut
@@ -50,7 +52,23 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def create_access_token(user_id: int, expires_in: int = 60 * 60 * 24 * 7) -> str:
+TOKEN_TTL = 60 * 60 * 24 * 7
+RESET_TTL = 60 * 30
+
+
+def _reset_key(token: str) -> str:
+    return "auth:reset:" + hashlib.sha256(token.encode()).hexdigest()
+
+
+def _is_revoked(user_id: int, issued_at: int) -> bool:
+    try:
+        valid_after = cache.client.get(f"auth:valid_after:{user_id}")
+    except RedisError:
+        return False
+    return valid_after is not None and issued_at < int(valid_after)
+
+
+def create_access_token(user_id: int, expires_in: int = TOKEN_TTL) -> str:
     secret = settings.secret_key.encode("utf-8")
     header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
     payload = _b64url_encode(
@@ -79,6 +97,8 @@ def decode_access_token(token: str) -> int:
         raise InvalidCredentials("Повреждённый payload токена") from e
     if exp < int(time.time()) or sub <= 0:
         raise InvalidCredentials("Токен истёк")
+    if _is_revoked(sub, exp - TOKEN_TTL):
+        raise InvalidCredentials("Пароль был изменён, войдите заново")
     return sub
 
 
@@ -108,4 +128,23 @@ class AuthService:
         user = self.db.scalar(select(User).where(User.email == email))
         if user is None or not verify_password(data.password, user.password_hash):
             raise InvalidCredentials("Неверный email или пароль")
+        if user.is_banned:
+            raise InvalidCredentials("Аккаунт заблокирован")
         return TokenResponse(access_token=create_access_token(user.id), user=UserOut.model_validate(user))
+    def create_reset_token(self, email: str) -> str | None:
+        user_id = self.db.scalar(select(User.id).where(User.email == email.strip().lower()))
+        if user_id is None:
+            return None
+        token = secrets.token_urlsafe(32)
+        cache.client.setex(_reset_key(token), RESET_TTL, user_id)
+        return token
+
+    def reset_password(self, token: str, password: str) -> None:
+        user_id = cache.client.getdel(_reset_key(token))  # одноразовый
+        user = self.db.get(User, int(user_id)) if user_id else None
+        if user is None:
+            raise InvalidCredentials("Ссылка недействительна или устарела. Запросите новую.")
+        user.password_hash = hash_password(password)
+        self.db.commit()
+        # все токены, выданные до смены пароля, перестают работать
+        cache.client.setex(f"auth:valid_after:{user.id}", TOKEN_TTL, int(time.time()))
