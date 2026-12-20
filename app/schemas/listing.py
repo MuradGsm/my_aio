@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.cities import normalize_city
 from app.core.config import settings
@@ -83,6 +83,8 @@ class ListingOut(BaseModel):
 
     id: int
     category_id: int
+    # slug категории (cars, realty, ...). Из модели берётся category_slug; из кэша поиска прежних версий ключа нет
+    category: str = Field(default="", validation_alias=AliasChoices("category_slug", "category"))
     owner_id: int | None = None
     seller: SellerOut | None = None
     title: str

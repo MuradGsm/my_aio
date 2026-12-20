@@ -1,0 +1,366 @@
+/* Панель справа ("канвас"): каталог с фильтрами, страница объявления, избранное. Всё строится по описанию полей из /categories. */
+(() => {
+'use strict';
+const { $, $$, esc, ic, t, state: S, ACT, views } = App;
+const PAGE = 24;
+const RESERVED = ['q', 'city', 'price_min', 'price_max', 'sort'];
+const cv = S.cv;
+
+/* ---------- движок панели ---------- */
+App.go = (view, data = {}, reset = false) => {
+  if (reset || !cv.open) cv.stack = [];
+  else cv.stack.push({ view: cv.view, data: cv.data, scroll: $('#cvBody').scrollTop });
+  cv.view = view;
+  cv.data = data;
+  cv.open = true;
+  App.renderCv(true);
+};
+App.renderCv = (top, restore) => {
+  $('#app').classList.toggle('cv-on', cv.open);
+  if (!cv.open) return syncHash();
+  const v = views[cv.view], body = $('#cvBody'), foot = $('#cvFoot');
+  const keep = top ? 0 : body.scrollTop;
+  $('#cvTitle').textContent = v.title(cv.data);
+  body.innerHTML = v.html(cv.data);
+  const f = v.foot ? v.foot(cv.data) : '';
+  foot.hidden = !f;
+  foot.innerHTML = f;
+  $('#cvBack').hidden = !cv.stack.length;
+  body.scrollTop = restore ?? keep;
+  if (v.mount) v.mount(cv.data);
+  syncHash();
+};
+App.closeCv = () => { cv.open = false; cv.stack = []; $('#app').classList.remove('cv-on'); syncHash(); };
+ACT.cvClose = App.closeCv;
+ACT.back = () => {
+  const p = cv.stack.pop();
+  if (p) { cv.view = p.view; cv.data = p.data; App.renderCv(false, p.scroll); }
+};
+function syncHash() {
+  const want = cv.open && cv.view === 'detail' ? `#/listing/${cv.data.id}` : '';
+  if (want && location.hash !== want) history.replaceState(null, '', want);
+  else if (!want && location.hash.startsWith('#/listing/')) history.replaceState(null, '', location.pathname + location.search);
+}
+
+/* ---------- избранное ---------- */
+const favBtn = (l, cls = 'fav') => `<button class="${cls} ${S.favs.has(l.id) ? 'on' : ''}" data-a="fav" data-id="${l.id}" aria-label="${esc(t(S.favs.has(l.id) ? 'Убрать из избранного' : 'В избранное'))}">${ic('heart', cls === 'fav' ? 16 : 18)}</button>`;
+App.syncFavs = () => {
+  for (const b of $$('.fav, .fav-foot')) {
+    const on = S.favs.has(+b.dataset.id);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-label', t(on ? 'Убрать из избранного' : 'В избранное'));
+  }
+  const n = S.favs.size;
+  $('#favCount').textContent = n || '';
+  const dot = $('#favBadge');
+  dot.hidden = !n;
+  dot.textContent = n;
+  if (cv.open && cv.view === 'results' && cv.data.kind === 'favs' && cv.data.items) {
+    cv.data.items = cv.data.items.filter((x) => S.favs.has(x.id));
+    App.renderCv(false);
+  }
+};
+App.loadFavs = async () => {
+  try { S.favs = new Set(await App.getJSON('/favorites/ids')); } catch {}
+  App.syncFavs();
+};
+ACT.fav = async (el) => {
+  if (!S.token) { App.needLogin(); return; }
+  const id = +el.dataset.id, was = S.favs.has(id);
+  was ? S.favs.delete(id) : S.favs.add(id);
+  App.syncFavs();
+  try {
+    const res = await App.api(`/favorites/${id}`, { method: was ? 'DELETE' : 'PUT' });
+    if (!res.ok) throw new Error(await App.errText(res, t('Не получилось. Повторите попытку.')));
+    App.toast(t(was ? 'Убрано из избранного' : 'Добавлено в избранное'));
+  } catch (e) {
+    was ? S.favs.add(id) : S.favs.delete(id);
+    App.syncFavs();
+    App.toast(App.netErr(e));
+  }
+};
+ACT.favs = () => { App.go('results', newResults('all', {}, 'favs'), true); if (App.isMobile()) App.setSidebar(false); };
+
+/* ---------- карточки ---------- */
+const media = (l, size) => { const p = App.photoOf(l); return p ? `<img src="${esc(p)}" alt="" loading="lazy">` : ic(App.catIcon(l.category), size); };
+const card = (l) => {
+  const price = App.priceText(l), meta = [App.cityT(l.city), App.metaText(l)].filter(Boolean).join(' · ');
+  return `<div class="card" role="button" tabindex="0" data-a="open" data-id="${l.id}"><div class="media">${media(l, 30)}${favBtn(l)}</div><div class="c-body">${price ? `<span class="c-price">${esc(price)}</span>` : ''}<span class="c-title">${esc(l.title)}</span><span class="c-meta">${esc(meta)}</span></div></div>`;
+};
+const lrow = (l) => {
+  const a = l.attrs || {}, f = (k) => App.fieldOf(l.category, k);
+  const sub = [a.company || (l.seller && l.seller.name), App.cityT(l.city)].filter(Boolean).join(' · ');
+  const tags = l.category === 'jobs' ? [a.offer_type && App.valT(f('offer_type'), a.offer_type), App.valT(f('job_category'), a.job_category), App.valT(f('employment'), a.employment)]
+    : l.category === 'orgs' ? [App.valT(f('org_type'), a.org_type), ...(a.items || []).slice(0, 2)] : [App.metaText(l)];
+  const price = App.priceText(l);
+  return `<div class="lrow" role="button" tabindex="0" data-a="open" data-id="${l.id}"><b>${esc(l.title)}</b>${price ? `<span class="price">${esc(price)}</span>` : ''}<small>${esc(sub)}</small><div class="tags">${tags.filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</div></div>`;
+};
+App.rowHTML = (l) => `<button class="row" data-a="open" data-id="${l.id}"><span class="tile">${media(l, 20)}</span><span class="row-t"><b>${esc(l.title)}</b><small>${esc([App.cityT(l.city), App.metaText(l)].filter(Boolean).join(' · '))}</small></span><span class="row-p">${esc(App.priceText(l))}</span></button>`;
+
+/* ---------- каталог ---------- */
+function newResults(category, flat = {}, kind = 'catalog') {
+  const f = { q: '', city: '', price_min: '', price_max: '', sort: 'newest', attrs: {} };
+  for (const [k, v] of Object.entries(flat)) {
+    if (k === 'sort') f.sort = v || 'newest';
+    else if (RESERVED.includes(k)) f[k] = v == null ? '' : v;
+    else f.attrs[k] = v;
+  }
+  return { kind, category, f, items: null, loading: false, done: false, error: '', panel: false, req: 0 };
+}
+App.newResults = newResults;
+App.openMine = () => App.go('results', newResults('all', {}, 'mine'), true);
+App.openResults = (category, flat) => { App.go('results', newResults(category, flat), true); if (App.isMobile()) App.setSidebar(false); };
+
+function query(d, offset) {
+  const p = new URLSearchParams();
+  if (d.category && d.category !== 'all') p.set('category', d.category);
+  for (const k of RESERVED) if (d.f[k] !== '' && d.f[k] != null && !(k === 'sort' && d.f.sort === 'newest')) p.set(k, d.f[k]);
+  for (const [k, v] of Object.entries(d.f.attrs)) if (v !== '' && v != null) p.set(k, v);
+  p.set('limit', PAGE);
+  if (offset) p.set('offset', offset);
+  return p.toString();
+}
+async function load(d, reset) {
+  if (d.loading && !reset) return;
+  const mine = ++d.req;
+  d.loading = true;
+  d.error = '';
+  if (reset) { d.items = null; d.done = false; }
+  if (cv.data === d) paintList(d);
+  try {
+    const offset = reset ? 0 : d.items.length;
+    const url = d.kind === 'favs' ? `/favorites?limit=${PAGE}&offset=${offset}` : d.kind === 'mine' ? '/listings/my' : `/listings?${query(d, offset)}`;
+    const rows = await App.getJSON(url, t('Не удалось загрузить каталог.'));
+    if (mine !== d.req) return;
+    d.items = reset ? rows : [...d.items, ...rows];
+    d.done = d.kind === 'mine' || rows.length < PAGE; // «мои» приходят целиком
+  } catch (e) {
+    if (mine !== d.req) return;
+    d.error = App.netErr(e);
+    d.items ||= [];
+  } finally {
+    if (mine === d.req) { d.loading = false; if (cv.data === d) paintList(d); }
+  }
+}
+const chipKey = (d) => (App.CAT_UI[d.category] || {}).chip;
+function paintList(d) {
+  const box = $('#rlist');
+  if (!box) return;
+  box.innerHTML = listHTML(d);
+}
+function listHTML(d) {
+  if (d.items == null) return `<p class="loading">${esc(t('Загружаю объявления…'))}</p>`;
+  const err = d.error ? `<div class="err-note">${esc(d.error)} <button class="linkbtn" data-a="rmore">${esc(t('Повторить'))}</button></div>` : '';
+  if (!d.items.length) {
+    const reset = d.kind === 'favs' || d.kind === 'mine' ? '' : `<div class="more-wrap"><button class="btn sm" data-a="rreset">${esc(t('Сбросить фильтры'))}</button></div>`;
+    return err + `<p class="empty-note">${esc(d.kind === 'favs' ? t('В избранном пока пусто. Нажмите ♡ на карточке объявления.') : d.kind === 'mine' ? t('У вас пока нет объявлений. Опишите в чате, что хотите разместить.') : t('Ничего не найдено. Смягчите условия: например, уберите ограничение по цене или городу.'))}</p>${reset}`;
+  }
+  const layout = d.category === 'all' ? 'grid' : (App.CAT_UI[d.category] || {}).layout;
+  let body;
+  if (d.kind === 'mine') body = `<div class="mine-list">${d.items.map(App.mineRow).join('')}</div>`;
+  else if (layout === 'list') body = `<div>${d.items.map(lrow).join('')}</div>`;
+  else if (d.category === 'places' && !d.f.attrs.place_type) {
+    const f = App.fieldOf('places', 'place_type');
+    body = f.values.map((v) => {
+      const g = d.items.filter((l) => (l.attrs || {}).place_type === v);
+      return g.length ? `<div class="sec-h">${esc(App.valT(f, v))}</div><div class="grid" style="margin-bottom:22px">${g.map(card).join('')}</div>` : '';
+    }).join('');
+  } else body = `<div class="grid">${d.items.map(card).join('')}</div>`;
+  const more = d.done ? '' : `<div class="more-wrap"><button class="btn" data-a="rmore" ${d.loading ? 'disabled' : ''}>${esc(t(d.loading ? 'Загружаю…' : 'Показать ещё'))}</button></div>`;
+  return `${err}<div class="cnt">${esc(t('Показано: {n}', { n: d.items.length }))}</div>${body}${more}`;
+}
+
+// поля, которые показываем в панели фильтров
+function filterFields(d) {
+  const skip = chipKey(d);
+  return App.fieldsOf(d.category).filter((f) => {
+    if (f.no_filter || f.type === 'url' || f.type === 'list' || f.key === skip) return false;
+    return Object.entries(f.show_if || {}).every(([k, allowed]) => allowed.includes(d.f.attrs[k]));
+  });
+}
+function filterCount(d) {
+  const f = d.f;
+  return [f.city, f.price_min, f.price_max].filter(Boolean).length + Object.entries(f.attrs).filter(([k, v]) => v !== '' && v != null && k !== chipKey(d)).length;
+}
+function sortOptions(d) {
+  const o = [['newest', t('сначала новые')]];
+  if (App.priceTypes(d.category).includes('fixed')) o.push(['price_asc', t('сначала дешёвые')], ['price_desc', t('сначала дорогие')]);
+  for (const f of App.fieldsOf(d.category)) if (f.sortable) o.push([`${f.key}_asc`, `${App.labelF(f)} ↑`], [`${f.key}_desc`, `${App.labelF(f)} ↓`]);
+  return o;
+}
+function control(f, d) {
+  const a = d.f.attrs, label = esc(App.labelF(f));
+  const ctrl = App.fieldsOf(d.category).some((x) => x.show_if && f.key in x.show_if) ? ' data-ctrl' : '';
+  if (f.type === 'enum') {
+    const opts = f.values.map((v) => `<option value="${esc(v)}" ${a[f.key] === v ? 'selected' : ''}>${esc(App.valT(f, v))}</option>`).join('');
+    return `<label class="fld"><span>${label}</span><select data-f="${f.key}"${ctrl}><option value="">${esc(t('Любой'))}</option>${opts}</select></label>`;
+  }
+  if (f.type === 'bool') {
+    const v = a[f.key];
+    return `<label class="fld"><span>${label}</span><select data-f="${f.key}"><option value="">${esc(t('Неважно'))}</option><option value="true" ${v === 'true' ? 'selected' : ''}>${esc(t('Да'))}</option><option value="false" ${v === 'false' ? 'selected' : ''}>${esc(t('Нет'))}</option></select></label>`;
+  }
+  if (f.type === 'multi') {
+    const on = String(a[f.key] || '').split(',').filter(Boolean);
+    return `<div class="fld wide"><span>${label}</span><div class="chk-row">${f.values.map((v) => `<label class="chk"><input type="checkbox" data-f="${f.key}" data-multi value="${esc(v)}" ${on.includes(v) ? 'checked' : ''}><span>${esc(App.valT(f, v))}</span></label>`).join('')}</div></div>`;
+  }
+  if (f.type === 'int' || f.type === 'float') {
+    return `<div class="fld"><span>${label}</span><div class="range"><input type="number" inputmode="decimal" step="any" data-f="${f.key}_min" placeholder="${esc(t('от'))}" value="${esc(a[`${f.key}_min`] ?? '')}" aria-label="${label}: ${esc(t('от'))}"><input type="number" inputmode="decimal" step="any" data-f="${f.key}_max" placeholder="${esc(t('до'))}" value="${esc(a[`${f.key}_max`] ?? '')}" aria-label="${label}: ${esc(t('до'))}"></div></div>`;
+  }
+  return `<label class="fld"><span>${label}</span><input type="text" data-f="${f.key}" value="${esc(a[f.key] ?? '')}"></label>`;
+}
+function panelHTML(d) {
+  const cities = S.cities.map((c) => `<option value="${esc(c.ru)}" ${d.f.city === c.ru ? 'selected' : ''}>${esc(App.cityT(c.ru))}</option>`).join('');
+  const hasPrice = App.priceTypes(d.category).includes('fixed');
+  const cat = App.cat(d.category), pl = cat && cat.price_label ? cat.price_label[App.lang()] : t('Цена');
+  const common = `<div class="fgrid"><label class="fld"><span>${esc(t('Город'))}</span><select data-f="city"><option value="">${esc(t('Любой'))}</option>${cities}</select></label>
+    <label class="fld"><span>${esc(t('Сортировка'))}</span><select data-f="sort">${sortOptions(d).map(([v, l]) => `<option value="${v}" ${d.f.sort === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    ${hasPrice ? `<div class="fld wide"><span>${esc(pl)}, AZN</span><div class="range"><input type="number" inputmode="decimal" min="0" data-f="price_min" placeholder="${esc(t('от'))}" value="${esc(d.f.price_min)}" aria-label="${esc(pl)}: ${esc(t('от'))}"><input type="number" inputmode="decimal" min="0" data-f="price_max" placeholder="${esc(t('до'))}" value="${esc(d.f.price_max)}" aria-label="${esc(pl)}: ${esc(t('до'))}"></div></div>` : ''}</div>`;
+  let groups = '', last = null;
+  for (const f of filterFields(d)) {
+    const g = App.groupF(f);
+    if (g !== last) { groups += `${last ? '</div>' : ''}<div class="sec-h">${esc(g)}</div><div class="fgrid">`; last = g; }
+    groups += control(f, d);
+  }
+  groups += last ? '</div>' : '';
+  return `<div class="fpanel" id="fpanel">${common}${groups}<div class="fpanel-actions"><button class="btn primary grow" data-a="rapply">${esc(t('Показать'))}</button><button class="btn" data-a="rreset">${esc(t('Сбросить'))}</button></div></div>`;
+}
+function chipsHTML(d) {
+  const key = chipKey(d), f = key && App.fieldOf(d.category, key);
+  if (!f) return '';
+  const cur = d.f.attrs[key] || '';
+  return `<div class="chips"><button class="chip ${cur ? '' : 'on'}" data-a="rchip" data-v="">${esc(t('Все'))}</button>${f.values.map((v) => `<button class="chip ${cur === v ? 'on' : ''}" data-a="rchip" data-v="${esc(v)}">${esc(App.valT(f, v))}</button>`).join('')}</div>`;
+}
+views.results = {
+  title: (d) => (d.kind === 'favs' ? t('Избранное') : d.kind === 'mine' ? t('Мои объявления') : d.category === 'all' ? t('Объявления') : App.catTitle(d.category)),
+  html(d) {
+    if (d.kind === 'favs' || d.kind === 'mine') return '<div id="rlist"></div>';
+    const n = filterCount(d);
+    return `<form class="searchbar" data-form="rsearch" role="search"><input type="search" id="rq" value="${esc(d.f.q)}" placeholder="${esc(t('Поиск по названию и описанию'))}" aria-label="${esc(t('Поиск'))}" maxlength="100"><button class="btn sm fbtn" type="button" data-a="rpanel" aria-expanded="${d.panel}">${ic('sliders', 15)}${esc(n ? t('Фильтры ({n})', { n }) : t('Фильтры'))}</button></form>
+      ${chipsHTML(d)}${d.panel ? panelHTML(d) : ''}<div id="rlist"></div>`;
+  },
+  mount(d) { if (d.items == null && !d.loading) load(d, true); else paintList(d); },
+};
+// собираем значения из панели в d.f
+function readPanel(d) {
+  const f = d.f, q = $('#rq');
+  if (q) f.q = q.value.trim();
+  if (!$('#fpanel')) return;
+  const multi = {};
+  for (const el of $$('#fpanel [data-f]')) {
+    const k = el.dataset.f;
+    if (el.dataset.multi !== undefined) { if (el.checked) (multi[k] ||= []).push(el.value); else multi[k] ||= []; continue; }
+    const v = el.value.trim();
+    if (RESERVED.includes(k)) f[k] = k === 'sort' ? v || 'newest' : v;
+    else if (v === '') delete f.attrs[k];
+    else f.attrs[k] = v;
+  }
+  for (const [k, arr] of Object.entries(multi)) arr.length ? (f.attrs[k] = arr.join(',')) : delete f.attrs[k];
+}
+const reload = (d) => { App.renderCv(false); load(d, true); };
+ACT.rsearch = () => { const d = cv.data; readPanel(d); reload(d); };
+ACT.rapply = ACT.rsearch;
+ACT.rpanel = () => { const d = cv.data; readPanel(d); d.panel = !d.panel; App.renderCv(false); };
+ACT.rreset = () => { const d = cv.data, k = chipKey(d), keep = d.f.attrs[k]; d.f = newResults(d.category).f; if (keep) d.f.attrs[k] = keep; reload(d); };
+ACT.rchip = (el) => {
+  const d = cv.data, k = chipKey(d);
+  readPanel(d);
+  el.dataset.v ? (d.f.attrs[k] = el.dataset.v) : delete d.f.attrs[k];
+  // поля, которые перестали подходить к выбранному типу, сбрасываем
+  const live = new Set(filterFields(d).flatMap((f) => (f.type === 'int' || f.type === 'float' ? [`${f.key}_min`, `${f.key}_max`] : [f.key])));
+  for (const key of Object.keys(d.f.attrs)) if (key !== k && !live.has(key)) delete d.f.attrs[key];
+  reload(d);
+};
+ACT.rctl = () => { const d = cv.data; readPanel(d); App.renderCv(false); };
+ACT.rmore = () => { const d = cv.data; if (d.items) load(d, false); else load(d, true); };
+
+/* ---------- страница объявления ---------- */
+const fmtDate = (iso) => new Date(iso).toLocaleDateString(App.locale(), { year: 'numeric', month: 'long', day: 'numeric' });
+const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) ? u : '');
+App.openDetail = (id) => App.go('detail', { id: +id, item: null, error: '', photo: 0 });
+ACT.open = (el) => App.openDetail(el.dataset.id);
+
+function specsHTML(l) {
+  const a = l.attrs || {}, rows = [];
+  for (const f of App.fieldsOf(l.category)) {
+    if (f.type === 'url' || f.type === 'list' || (f.no_filter && f.in_title) || !(f.key in a)) continue;
+    const v = App.attrText(f, a[f.key]);
+    if (v !== '') rows.push([App.labelF(f), v]);
+  }
+  rows.push([t('Размещено'), fmtDate(l.created_at)]);
+  return `<dl class="specs">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+}
+const linkLabel = (c) => t(c === 'jobs' ? 'Откликнуться' : c === 'food' ? 'Открыть меню' : 'Открыть сайт');
+function detailHTML(l) {
+  const a = l.attrs || {}, C = l.category, photos = (l.photos || []).filter((u) => u.startsWith('/media/')), url = safeUrl(a.link);
+  const noMedia = !photos.length && (C === 'jobs' || C === 'orgs');
+  const main = photos.length ? `<img id="dmain" src="${esc(photos[0])}" alt="${esc(l.title)}">` : ic(App.catIcon(C), 44);
+  const thumbs = photos.length > 1 ? `<div class="d-thumbs on">${photos.map((p, i) => `<button class="${i ? '' : 'on'}" data-a="thumb" data-i="${i}" aria-label="${esc(t('Фото {n}', { n: i + 1 }))}"><img src="${esc(p)}" alt=""></button>`).join('')}</div>` : '';
+  const price = App.priceText(l);
+  const tag = App.metaText(l).split(' · ')[0];
+  let extra = '';
+  const list = (k, title) => { const f = App.fieldOf(C, k); return a[k] && a[k].length ? `<div><div class="sec-h">${esc(title)}</div><div class="quick">${a[k].map((i) => `<span class="tag">${esc(i)}</span>`).join('')}</div></div>` : ''; };
+  extra += list('items', t(C === 'orgs' ? 'Услуги' : 'Прайс'));
+  if (a.near && a.near.length) extra += `<div><div class="sec-h">${esc(t('Что рядом'))}</div>${a.near.map((n) => { const i = n.lastIndexOf(','); return `<div class="menu-row"><span>${esc(i > 0 ? n.slice(0, i) : n)}</span><span>${esc(i > 0 ? n.slice(i + 1).trim() : '')}</span></div>`; }).join('')}</div>`;
+  if (url) extra += `<div><div class="sec-h">${esc(t(C === 'jobs' ? 'Вакансия на сайте работодателя' : 'Описание на сайте'))}</div><a class="linkbox" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ic('link', 16)}<span>${esc(url.replace(/^https?:\/\//, ''))}</span></a></div>`;
+  if (C === 'jobs') extra += `<div class="note">${ic('shield', 18)}<span>${esc(t('aio.az только связывает. Откликнитесь по ссылке работодателя или свяжитесь с ним.'))}</span></div>`;
+  const who = C === 'jobs' ? (a.offer_type === 'Резюме' ? t('Соискатель') : t('Работодатель')) : C === 'services' ? t('Исполнитель') : ['cars', 'realty', 'goods'].includes(C) ? t('Продавец') : t('Разместил(а)');
+  const name = (l.seller && l.seller.name) || '';
+  const seller = name ? `<div class="seller"><span class="avatar">${esc(name.trim()[0].toUpperCase())}</span><div><b>${esc(name)}</b><small>${esc(who)}</small></div></div>` : '';
+  const status = l.status && l.status !== 'active' ? `<span class="tag warn">${esc(t(l.status === 'sold' ? 'Продано' : l.status === 'hidden' ? 'Скрыто' : 'Заблокировано модератором'))}</span>` : '';
+  return `<div class="d">${noMedia ? '' : `<div class="d-media">${main}</div>${thumbs}`}
+    <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div></div>
+    ${specsHTML(l)}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
+}
+views.detail = {
+  title: (d) => (d.item ? App.catTitle(d.item.category) : ''),
+  html(d) {
+    if (d.error) return `<p class="empty-note">${esc(d.error)}</p><div class="more-wrap"><button class="btn" data-a="dretry">${esc(t('Повторить'))}</button></div>`;
+    return d.item ? detailHTML(d.item) : `<p class="loading">${esc(t('Загружаю объявление…'))}</p>`;
+  },
+  foot(d) {
+    const l = d.item;
+    if (!l) return '';
+    const url = safeUrl((l.attrs || {}).link);
+    if (S.user && l.owner_id === S.user.id) return `<button class="btn primary grow" data-a="dedit" data-id="${l.id}">${ic('edit', 16)}${esc(t('Редактировать'))}</button>`;
+    const main = url ? `<a class="btn primary grow" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ic('link', 16)}${esc(linkLabel(l.category))}</a>` : '';
+    const phone = l.seller ? `<button class="btn ${url ? '' : 'primary grow'}" data-a="phone" data-id="${l.id}">${ic('phone', 16)}${esc(t('Показать номер'))}</button>` : '';
+    const write = l.seller ? `<button class="btn" data-a="write" data-id="${l.id}">${ic('message', 16)}${esc(t('Написать'))}</button>` : '';
+    return `${main}${phone}${write}${favBtn(l, 'icon-btn fav-foot')}`;
+  },
+  mount(d) { if (!d.item && !d.error && !d.loading) loadDetail(d); },
+};
+async function loadDetail(d) {
+  d.loading = true;
+  try {
+    d.item = await App.getJSON(`/listings/${d.id}`, t('Не удалось загрузить объявление.'));
+  } catch (e) {
+    d.error = /404|не найден/i.test(e.message) ? t('Объявление не найдено или снято с публикации.') : App.netErr(e);
+  }
+  d.loading = false;
+  if (cv.data === d) App.renderCv(false);
+}
+ACT.dretry = () => { const d = cv.data; d.error = ''; d.item = null; App.renderCv(false); };
+ACT.thumb = (el) => {
+  const l = cv.data.item, i = +el.dataset.i, photos = l.photos.filter((u) => u.startsWith('/media/'));
+  $('#dmain').src = photos[i];
+  for (const b of $$('.d-thumbs button')) b.classList.toggle('on', b === el);
+};
+ACT.phone = async (el) => {
+  if (el.dataset.done) return;
+  el.disabled = true;
+  try {
+    const res = await App.api(`/listings/${el.dataset.id}/phone`);
+    if (res.status === 404) { el.textContent = t('Номер не указан'); return; }
+    if (!res.ok) throw new Error(await App.errText(res, t('Не получилось. Повторите попытку.')));
+    const { phone } = await res.json();
+    el.innerHTML = `${ic('phone', 16)}${esc(phone)}`;
+    el.dataset.done = '1';
+    try { navigator.clipboard.writeText(phone).then(() => App.toast(t('Номер скопирован')), () => {}); } catch {}
+  } catch (e) {
+    el.textContent = t('Не получилось. Повторить');
+  } finally { el.disabled = false; }
+};
+
+// раздел из боковой панели
+ACT.cat = (el) => App.openResults(el.dataset.cat, {});
+})();

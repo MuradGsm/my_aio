@@ -11,7 +11,13 @@ router = APIRouter(prefix="/categories", tags=["categories"])
 def _out(c: Category) -> dict:
     # price_types: какие типы цены допустимы (fixed, negotiable, none); берутся из кода категории
     price_types = CATEGORIES.get(c.slug, {}).get("price_types", ["fixed", "negotiable"])
-    return {"slug": c.slug, "title": c.title, "fields": c.fields, "price_types": price_types}
+    spec = CATEGORIES.get(c.slug, {})
+    price_ui = spec.get("price_ui")  # подпись цены для интерфейса: ("Зарплата", "Maaş"); у разделов без цены нет
+    return {
+        "slug": c.slug, "title": c.title, "title_az": spec.get("title_az") or c.title,
+        "fields": c.fields, "price_types": price_types,
+        "price_label": {"ru": price_ui[0], "az": price_ui[1]} if price_ui else None,
+    }
 
 
 @router.get("")

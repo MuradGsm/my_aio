@@ -129,8 +129,7 @@ for _f in FIELDS:
         _f["values_az"] = _values[0]
 assert set(AZ) == {f["key"] for f in FIELDS}
 
-CATEGORY = {"slug": "cars", "title": "Авто", "fields": FIELDS}
-
+CATEGORY = {"slug": "cars", "title": "Авто", "fields": FIELDS, "title_az": "Avtomobillər", "price_ui": ('Цена', 'Qiymət')}
 # Подсказки для агента. Не входят в CATEGORY: туда смотрят update_fields.py и API.
 SEARCH_HINT = "Марку и модель пиши латиницей: BMW, Toyota."
 PROMPT = """Признаки из речи переводи в поля: «в кредит» -> credit=true, «не битая» -> damaged=false, «срочно» -> urgent=true, «с люком» -> equipment=["Люк"]. Чего пользователь не говорил, не передавай.

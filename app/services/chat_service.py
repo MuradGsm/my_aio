@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from ..models import Chat, ChatTurn, User
 
 MAX_TURNS = 10  # сколько последних обменов видит LLM
+# какие результаты инструментов показываем при открытии старого диалога (login это одноразовая подсказка)
+HISTORY_ACTIONS = {"catalog", "sell_form", "favorites"}
 
 
 class ChatForbidden(Exception):
@@ -68,6 +70,16 @@ def save_turn(
     chat.updated_at = datetime.now(timezone.utc)
     db.add(ChatTurn(chat_id=chat_id, user_text=user_text, reply=reply, messages=messages_to_dict(messages)))
     db.commit()
+
+
+def turn_actions(turn: ChatTurn) -> list[dict]:
+    """Карточки и каталог, которые агент показал в этом обмене. Лежат в artifact сохранённых ToolMessage."""
+    out = []
+    for m in turn.messages or []:
+        art = (m.get("data") or {}).get("artifact") if m.get("type") == "tool" else None
+        if isinstance(art, dict) and art.get("type") in HISTORY_ACTIONS:
+            out.append(art)
+    return out
 
 
 def list_chats(db: Session, user_id: int, limit: int = 30, offset: int = 0) -> list[Chat]:

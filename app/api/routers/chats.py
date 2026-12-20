@@ -22,6 +22,7 @@ class ChatOut(BaseModel):
 class TurnOut(BaseModel):
     user: str
     reply: str
+    actions: list[dict] = []  # catalog / sell_form / favorites, как приходили в SSE (у sell_form без фото сессии)
 
 
 class ChatDetail(ChatOut):
@@ -46,7 +47,7 @@ def get_chat(chat_id: UUID, db: DbDep, user: CurrentUserDep):
         raise HTTPException(404, "Диалог не найден")
     return ChatDetail(
         id=chat.id, title=chat.title, updated_at=chat.updated_at,
-        turns=[TurnOut(user=t.user_text, reply=t.reply) for t in turns],
+        turns=[TurnOut(user=t.user_text, reply=t.reply, actions=chat_service.turn_actions(t)) for t in turns],
     )
 
 

@@ -82,8 +82,7 @@ AZ = {
 GROUP_AZ = {MAIN: "Əsas", TERMS: "Şərtlər", CANDIDATE: "Tələblər", EMPLOYER: "İşəgötürən"}
 apply_az(FIELDS, AZ, GROUP_AZ)
 
-CATEGORY = {"slug": "jobs", "title": "Работа", "fields": FIELDS}
-
+CATEGORY = {"slug": "jobs", "title": "Работа", "fields": FIELDS, "title_az": "İş", "price_ui": ('Зарплата', 'Maaş')}
 PRICE_LABEL = "Зарплата в месяц, от"
 SEARCH_HINT = "Профессию передавай в q (бухгалтер, официант). Зарплата это price_min/price_max, она в AZN за месяц."
 PROMPT = """«ищу работу, iş axtarıram» -> это ПОИСК вакансий: search_jobs с offer_type=Вакансия. «ищу сотрудника, işçi axtarıram» -> search_jobs с offer_type=Резюме.

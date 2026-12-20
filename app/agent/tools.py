@@ -76,7 +76,8 @@ def make_search_tool(spec: dict) -> StructuredTool:
             args[key] = _arg(_type(f), label)
         if f.get("sortable"):
             sorts += [f"{key}_asc", f"{key}_desc"]
-    args["sort"] = (Literal[tuple(sorts)], Field(default="newest"))
+    if len(sorts) > 1:  # единственный вариант даёт в схеме const, и часть серверов tools его не принимает
+        args["sort"] = (Literal[tuple(sorts)], Field(default="newest"))
 
     def search(**kwargs):
         given = {k: v for k, v in kwargs.items() if v is not None}

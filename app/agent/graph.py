@@ -58,16 +58,25 @@ def build_system_prompt() -> str:
 
 SYSTEM_PROMPT = build_system_prompt()
 
-def _chat(**kw) -> ChatOpenAI:
+def _chat(body: dict | None = None, **kw) -> ChatOpenAI:
     return ChatOpenAI(
         model=os.environ["LLM_MODEL"],
         base_url=os.environ["LLM_BASE_URL"],
         api_key=os.environ["NVIDIA_API_KEY"],
         timeout=60,
         max_retries=2,
-        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}, **(body or {})},
         **kw,
     )
+
+
+def _why(e: Exception) -> str:
+    """Что ответил API: в тексте исключения langchain тело ответа теряется, а без него 400 не понять."""
+    try:
+        text = e.response.text[:800]
+    except Exception:
+        text = ""
+    return f"{type(e).__name__}: {text or getattr(e, 'body', None) or e}"
 
 
 # Выбор категории перед ответом: модели отдаём tools только одной категории. Это в разы меньше токенов
@@ -78,7 +87,7 @@ FAVORITES = "show_favorites"
 
 base_llm = _chat(temperature=0.2)
 # nostream: иначе ответ роутера (одно слово) попал бы пользователю в поток токенов
-router_llm = _chat(temperature=0, max_tokens=8).with_config(tags=["nostream"])
+router_llm = _chat(body={"max_tokens": 8}, temperature=0).with_config(tags=["nostream"])
 
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 SLUG_BY_TOOL = {FAVORITES: "favorites"}
@@ -146,8 +155,8 @@ def pick_tools_key(messages) -> str | None:
         answer = router_llm.invoke(
             [SystemMessage(_router_prompt(current)), HumanMessage(_dialog(messages))]
         ).text.lower()
-    except Exception:
-        log.exception("Роутер категории не ответил, отдаю все tools")
+    except Exception as e:
+        log.error("Роутер категории не ответил, отдаю все tools. %s", _why(e))
         return "all"
     valid = [*CATEGORIES, "favorites", "none"]
     word = next((w for w in re.findall(r"[a-z_]+", answer) if w in valid), None)
@@ -171,7 +180,11 @@ def agent(state: MessagesState, config: RunnableConfig):
         prompt += "\nСейчас доступны только инструменты: " + ", ".join(t.name for t in tools_for(key)) + ". "
         prompt += "Если нужного инструмента нет, а категория неясна, задай один вопрос о категории."
     messages = [SystemMessage(prompt), *state["messages"]]
-    return {"messages": [llm_for(key).invoke(messages)]}
+    try:
+        return {"messages": [llm_for(key).invoke(messages)]}
+    except Exception as e:
+        log.error("Модель не приняла запрос (tools: %s). %s", key, _why(e))
+        raise
 
 
 builder = StateGraph(MessagesState)

@@ -36,8 +36,7 @@ AZ = {
 GROUP_AZ = {MAIN: "Əsas", INFO: "Müəssisə haqqında"}
 apply_az(FIELDS, AZ, GROUP_AZ)
 
-CATEGORY = {"slug": "food", "title": "Рестораны и кафе", "fields": FIELDS, "price_types": ["none"]}
-
+CATEGORY = {"slug": "food", "title": "Рестораны и кафе", "fields": FIELDS, "price_types": ["none"], "title_az": "Restoran və kafelər"}
 PRICE_LABEL = "Цена (не применяется, средний чек в avg_check)"
 SEARCH_HINT = "Название или блюдо передавай в q. Тип заведения venue_type и кухню cuisine ставь по смыслу."
 PROMPT = """Цену не спрашивай: у заведений есть только средний чек (avg_check, AZN). Ссылку на меню (link) попроси, если её не дали.

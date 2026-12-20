@@ -31,13 +31,22 @@ def condition(key: str, op: str, value):
     return Listing.attrs.contains({key: value})  # enum, bool, multi (все отмеченные)
 
 
+def _variants(word: str) -> list[str]:
+    """Как ввели, нижний, ВЕРХНИЙ, С заглавной. В базах с локалью C ILIKE не сворачивает регистр кириллицы:
+    без вариантов «электрик» не нашёл бы «Электрик». В обычных UTF-8 локалях лишние варианты безвредны."""
+    return list(dict.fromkeys([word, word.lower(), word.upper(), word.capitalize()]))
+
+
 def keywords(q: str):
     """Каждое слово (до 6) должно встретиться в названии или описании, без учёта регистра."""
     conds = []
     for word in q.split()[:6]:
-        esc = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        like = f"%{esc}%"
-        conds.append(or_(Listing.title.ilike(like, escape="\\"), Listing.description.ilike(like, escape="\\")))
+        like_any = []
+        for v in _variants(word):
+            esc = v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{esc}%"
+            like_any += [Listing.title.ilike(pattern, escape="\\"), Listing.description.ilike(pattern, escape="\\")]
+        conds.append(or_(*like_any))
     return conds
 
 

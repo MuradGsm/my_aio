@@ -55,8 +55,7 @@ AZ = {
 GROUP_AZ = {MAIN: "Əsas", HOTEL: "Yerləşdirmə", INFO: "Yer haqqında"}
 apply_az(FIELDS, AZ, GROUP_AZ)
 
-CATEGORY = {"slug": "places", "title": "Отдых и места", "fields": FIELDS, "price_types": ["fixed", "none"]}
-
+CATEGORY = {"slug": "places", "title": "Отдых и места", "fields": FIELDS, "price_types": ["fixed", "none"], "title_az": "İstirahət və məkanlar", "price_ui": ('Цена', 'Qiymət')}
 PRICE_LABEL = "Цена (за ночь или за вход, единица в price_unit)"
 SEARCH_HINT = "Куда ехать задавай через city (Губа, Шеки, Габала). Без place_type покажи все виды мест."
 PROMPT = """«еду в Губу, где отдохнуть» -> search_places с city=Губа без place_type: нужны и отели, и зоны отдыха, и аквапарки.

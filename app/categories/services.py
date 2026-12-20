@@ -55,8 +55,7 @@ AZ = {
 GROUP_AZ = {MAIN: "Əsas", PROVIDER: "İcraçı", TERMS: "Şərtlər"}
 apply_az(FIELDS, AZ, GROUP_AZ)
 
-CATEGORY = {"slug": "services", "title": "Услуги", "fields": FIELDS}
-
+CATEGORY = {"slug": "services", "title": "Услуги", "fields": FIELDS, "title_az": "Xidmətlər", "price_ui": ('Цена от', 'Qiymət (başlanğıc)')}
 PRICE_LABEL = "Цена от (единица в price_unit)"
 SEARCH_HINT = "Что нужно (электрик, репетитор, грузчики) передавай в q. Вид услуги service_type ставь по смыслу."
 PROMPT = """«нужен электрик, santexnik lazımdır» -> search_services с q=электрик; service_type ставь по смыслу.

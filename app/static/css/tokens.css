@@ -1,0 +1,59 @@
+/* aio.az design tokens v2. Нейтральная палитра с лёгким холодным уклоном, один акцент: чернила. */
+:root {
+  --bg: #ffffff;
+  --sidebar: #f7f7f9;
+  --surface: #f4f5f7;
+  --surface-2: #eceef2;
+  --hover: #eceef1;
+  --tile: #eceef2;
+  --tile-2: #e2e5eb;
+  --border: #e8e9ee;
+  --border-strong: #d4d7de;
+
+  --ink: #0e0f13;
+  --ink-2: #4b4e59;
+  --ink-3: #7a7d89;
+
+  --accent: #0e0f13;
+  --accent-ink: #ffffff;
+  --accent-hover: #2a2d36;
+  --link: #2d52d3;
+  --focus: #2d52d3;
+
+  --ok: #14804a;   --ok-soft: #e7f5ed;
+  --warn: #9a5a06; --warn-soft: #fcf2df;
+  --danger: #c42b2b; --danger-soft: #fceaea;
+
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 24px; --r-full: 999px;
+  --shadow-sm: 0 1px 2px rgba(14, 15, 19, .05);
+  --shadow-md: 0 8px 30px rgba(14, 15, 19, .10);
+
+  --sb-w: 260px;
+  --topbar-h: 52px;
+  --read-w: 720px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1b1e; --sidebar: #141517; --surface: #222327; --surface-2: #2a2b30; --hover: #26272b;
+    --tile: #25262b; --tile-2: #2e3036; --border: #2b2c31; --border-strong: #3a3c43;
+    --ink: #ececf0; --ink-2: #b5b7c1; --ink-3: #868995;
+    --accent: #ececf0; --accent-ink: #141517; --accent-hover: #ffffff;
+    --link: #8ea6ff; --focus: #8ea6ff;
+    --ok: #5ccf94; --ok-soft: #1a2c23; --warn: #e6b45a; --warn-soft: #2e2615; --danger: #f08080; --danger-soft: #331d1d;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.3); --shadow-md: 0 8px 30px rgba(0,0,0,.45);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1b1e; --sidebar: #141517; --surface: #222327; --surface-2: #2a2b30; --hover: #26272b;
+  --tile: #25262b; --tile-2: #2e3036; --border: #2b2c31; --border-strong: #3a3c43;
+  --ink: #ececf0; --ink-2: #b5b7c1; --ink-3: #868995;
+  --accent: #ececf0; --accent-ink: #141517; --accent-hover: #ffffff;
+  --link: #8ea6ff; --focus: #8ea6ff;
+  --ok: #5ccf94; --ok-soft: #1a2c23; --warn: #e6b45a; --warn-soft: #2e2615; --danger: #f08080; --danger-soft: #331d1d;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.3); --shadow-md: 0 8px 30px rgba(0,0,0,.45);
+  color-scheme: dark;
+}

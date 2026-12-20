@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base
 
 if TYPE_CHECKING:
+    from app.models.category import Category
     from app.models.user import User
 
 
@@ -19,6 +20,12 @@ class Listing(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True, nullable=True)
     owner: Mapped["User | None"] = relationship("User")
+    # joined: slug категории приезжает тем же запросом, он нужен фронту в любом списке объявлений
+    category: Mapped["Category"] = relationship("Category", lazy="joined", innerjoin=True)
+
+    @property
+    def category_slug(self) -> str:
+        return self.category.slug if self.category is not None else ""
 
     @property
     def seller(self) -> "User | None":

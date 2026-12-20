@@ -30,8 +30,7 @@ AZ = {
 GROUP_AZ = {MAIN: "Əsas", INFO: "Məlumat"}
 apply_az(FIELDS, AZ, GROUP_AZ)
 
-CATEGORY = {"slug": "orgs", "title": "Организации", "fields": FIELDS, "price_types": ["none"]}
-
+CATEGORY = {"slug": "orgs", "title": "Организации", "fields": FIELDS, "price_types": ["none"], "title_az": "Təşkilatlar"}
 PRICE_LABEL = "Цена (не применяется)"
 SEARCH_HINT = "Название организации передавай в q. Тип организации org_type ставь по смыслу."
 PROMPT = """Организации размещаются без цены: цену не спрашивай. Ссылку на описание (link) попроси, если её не дали: без неё форма не заполнится. Услуги и продукты списком в items, только если названы.

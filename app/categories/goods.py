@@ -74,8 +74,7 @@ AZ = {
 GROUP_AZ = {MAIN: "Əsas", SPECS: "Xüsusiyyətlər", DEAL: "Şərtlər", SELLER: "Satıcı"}
 apply_az(FIELDS, AZ, GROUP_AZ)
 
-CATEGORY = {"slug": "goods", "title": "Товары", "fields": FIELDS}
-
+CATEGORY = {"slug": "goods", "title": "Товары", "fields": FIELDS, "title_az": "Məhsullar", "price_ui": ('Цена', 'Qiymət')}
 PRICE_LABEL = "Цена"
 SEARCH_HINT = "Название товара передавай в q (бренды и модели латиницей: iPhone 15, Samsung). Раздел kind выбирай по смыслу."
 PROMPT = """Товар ищи по словам в q, а kind ставь, только если раздел очевиден. Не знаешь раздел при продаже, ставь «Другое».

@@ -1,74 +1,105 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Avto AI</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/app.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>aio.az</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650&display=swap" />
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/styles.css" />
 </head>
-<body data-pane="chat">
-  <header class="top">
-    <a class="logo" href="/">Avto AI</a>
-    <div class="top-right">
-      <span class="username" id="username"></span>
-      <button class="ghost" id="browse" type="button" data-i18n="Объявления">Объявления</button>
-      <button class="ghost" id="favorites" type="button" data-i18n="Избранное" hidden>Избранное</button>
-      <button class="ghost" id="mine" type="button" data-i18n="Мои" hidden>Мои</button>
-      <button class="ghost" id="inbox" type="button" hidden><span data-i18n="Сообщения">Сообщения</span><b class="dot" id="unread" hidden></b></button>
-      <button class="ghost" id="chats" type="button" data-i18n="История" hidden>История</button>
-      <button class="ghost" id="admin" type="button" hidden>Админка</button>
-      <button class="ghost" id="reset" type="button" data-i18n="Новый диалог">Новый диалог</button>
-      <div class="langsw" role="group" data-i18n-aria="Язык" aria-label="Язык">
-        <button type="button" data-lang="ru" aria-pressed="true">RU</button>
-        <button type="button" data-lang="az" aria-pressed="false">AZ</button>
-      </div>
-      <button class="ghost" id="login" type="button" data-i18n="Войти">Войти</button>
-      <button class="ghost" id="logout" type="button" data-i18n="Выйти" hidden>Выйти</button>
-    </div>
-  </header>
-  <nav class="tabs" aria-label="Панели" data-i18n-aria="Панели">
-    <button type="button" data-pane="chat" aria-selected="true" data-i18n="Чат">Чат</button>
-    <button type="button" data-pane="sandbox" id="tab-sandbox" aria-selected="false" data-i18n="Каталог">Каталог</button>
-  </nav>
-  <main class="layout">
-    <section class="chat" aria-label="Чат" data-i18n-aria="Чат">
-      <div class="log" id="log" aria-live="polite">
-        <div class="msg bot" data-i18n="Расскажите, какую машину ищете или что хотите продать.">Расскажите, какую машину ищете или что хотите продать.</div>
-      </div>
-      <div class="starters" id="starters">
-        <button type="button" data-q="Седан до 20 000 AZN в Баку">Седан до 20 000 AZN в Баку</button>
-        <button type="button" data-q="Автомат, не старше 2018 года">Автомат, не старше 2018 года</button>
-        <button type="button" data-q="Хочу продать машину">Хочу продать машину</button>
-      </div>
-      <div class="attach" id="attach" hidden></div>
-      <form class="composer" id="form">
-        <button class="clip" id="clip" type="button" aria-label="Прикрепить фото" data-i18n-aria="Прикрепить фото">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9.2-9.2a3.7 3.7 0 0 1 5.2 5.2l-9.2 9.2a1.8 1.8 0 0 1-2.6-2.6l8.5-8.5"/></svg>
-        </button>
-        <input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
-        <textarea id="input" rows="1" aria-label="Сообщение" data-i18n-aria="Сообщение" placeholder="Что ищете или продаёте?" data-i18n-ph="Что ищете или продаёте?"></textarea>
-        <button class="primary" id="send" type="submit" data-i18n="Отправить">Отправить</button>
-      </form>
-    </section>
-    <section class="sandbox" aria-label="Каталог" data-i18n-aria="Каталог">
-      <div id="sandbox">
-        <div class="empty">
-          <h2 data-i18n="Здесь появится каталог">Здесь появится каталог</h2>
-          <p data-i18n="Опишите машину в чате: марку, бюджет или тип кузова. Подходящие объявления откроются на этой панели.">Опишите машину в чате: марку, бюджет или тип кузова. Подходящие объявления откроются на этой панели.</p>
+<body>
+  <div class="app" id="app">
+    <div class="scrim" data-a="sbClose"></div>
+
+    <aside class="sb" id="sidebar" aria-label="Навигация" data-i18n-aria="Навигация">
+      <div class="sb-in">
+        <div class="sb-top">
+          <span class="brand"><span class="mark">a</span>aio.az</span>
+          <button class="icon-btn" data-a="sbToggle" aria-label="Скрыть панель" data-i18n-aria="Скрыть панель"><span data-ic="panel"></span></button>
+        </div>
+        <button class="nav-item primary" data-a="new"><span data-ic="edit"></span><span class="grow" data-i18n="Новый чат">Новый чат</span></button>
+        <div class="sb-scroll">
+          <div class="sb-label" data-i18n="Разделы">Разделы</div>
+          <div id="catNav"></div>
+          <div id="recent" hidden></div>
+        </div>
+        <div class="sb-foot">
+          <button class="nav-item" data-a="favs"><span data-ic="heart"></span><span class="grow" data-i18n="Избранное">Избранное</span><span class="count" id="favCount"></span></button>
+          <button class="nav-item" data-a="mine" data-auth hidden><span data-ic="briefcase"></span><span class="grow" data-i18n="Мои объявления">Мои объявления</span></button>
+          <button class="nav-item" data-a="inbox" data-auth hidden><span data-ic="message"></span><span class="grow" data-i18n="Сообщения">Сообщения</span><span class="count" id="msgCount"></span></button>
+          <div id="userbox"></div>
+          <div class="userbox" style="padding-top:2px">
+            <span class="who" style="color:var(--ink-3)" data-i18n="Язык">Язык</span>
+            <div class="langsw" role="group" aria-label="Язык" data-i18n-aria="Язык">
+              <button type="button" data-a="lang" data-lang="ru" aria-pressed="true">RU</button>
+              <button type="button" data-a="lang" data-lang="az" aria-pressed="false">AZ</button>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="cmpbar" id="cmpbar" hidden></div>
-    </section>
-  </main>
-  <dialog class="auth" id="auth" aria-label="Вход и регистрация" data-i18n-aria="Вход и регистрация">
+    </aside>
+
+    <main class="main is-empty" id="main">
+      <header class="topbar gut">
+        <div class="tb-left">
+          <button class="icon-btn tb-toggle" data-a="sbToggle" aria-label="Открыть меню" data-i18n-aria="Открыть меню"><span data-ic="menu"></span></button>
+          <span class="brand"><span class="mark">a</span>aio.az</span>
+        </div>
+        <div class="tb-right">
+          <button class="icon-btn" data-a="favs" aria-label="Избранное" data-i18n-aria="Избранное"><span data-ic="heart"></span><span class="badge-dot" id="favBadge" hidden></span></button>
+          <button class="icon-btn" data-a="inbox" data-auth hidden aria-label="Сообщения" data-i18n-aria="Сообщения"><span data-ic="message"></span><span class="badge-dot" id="msgBadge" hidden></span></button>
+          <button class="icon-btn tb-new" data-a="new" aria-label="Новый чат" data-i18n-aria="Новый чат"><span data-ic="edit"></span></button>
+        </div>
+      </header>
+
+      <section class="hero" id="hero">
+        <h1 data-i18n="Что ищем сегодня?">Что ищем сегодня?</h1>
+        <p data-i18n="Авто, недвижимость, услуги, товары, вакансии, рестораны и места для отдыха. Ищите и размещайте всё в одном чате.">Авто, недвижимость, услуги, товары, вакансии, рестораны и места для отдыха. Ищите и размещайте всё в одном чате.</p>
+      </section>
+
+      <section class="thread" id="thread" aria-live="polite">
+        <div class="thread-in gut" id="msgs"></div>
+      </section>
+
+      <div class="dock gut">
+        <div class="suggest" id="suggest"></div>
+        <form class="composer" id="composer" autocomplete="off">
+          <div class="att" id="att" hidden></div>
+          <div class="c-row">
+            <button class="icon-btn" type="button" data-a="attach" aria-label="Прикрепить фото" data-i18n-aria="Прикрепить фото"><span data-ic="clip"></span></button>
+            <textarea id="input" rows="1" placeholder="Что ищете или размещаете?" data-i18n-ph="Что ищете или размещаете?" aria-label="Сообщение" data-i18n-aria="Сообщение" maxlength="2000"></textarea>
+            <button class="send" id="send" type="submit" aria-label="Отправить" data-i18n-aria="Отправить" disabled><span data-ic="up"></span></button>
+          </div>
+          <input type="file" id="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+        </form>
+        <p class="fine" data-i18n="aio.az может ошибаться, уточняйте детали у продавца.">aio.az может ошибаться, уточняйте детали у продавца.</p>
+      </div>
+    </main>
+
+    <aside class="canvas" id="canvas" aria-label="Подробности" data-i18n-aria="Подробности">
+      <div class="cv-in">
+        <div class="cv-head">
+          <button class="icon-btn" id="cvBack" data-a="back" aria-label="Назад" data-i18n-aria="Назад" hidden><span data-ic="back"></span></button>
+          <h2 id="cvTitle"></h2>
+          <button class="icon-btn" data-a="cvClose" aria-label="Закрыть" data-i18n-aria="Закрыть"><span data-ic="x"></span></button>
+        </div>
+        <div class="cv-body" id="cvBody"></div>
+        <div class="cv-foot" id="cvFoot" hidden></div>
+      </div>
+    </aside>
+  </div>
+
+  <dialog class="dlg" id="auth" aria-label="Вход и регистрация" data-i18n-aria="Вход и регистрация">
     <form id="auth-form">
-      <div class="auth-tabs">
-        <button type="button" data-mode="login" aria-pressed="true" data-i18n="Вход">Вход</button>
-        <button type="button" data-mode="register" aria-pressed="false" data-i18n="Регистрация">Регистрация</button>
-        <button type="button" class="auth-close" id="auth-close" aria-label="Закрыть" data-i18n-aria="Закрыть">×</button>
+      <div class="dlg-head">
+        <div class="tabs2">
+          <button type="button" data-mode="login" aria-pressed="true" data-i18n="Вход">Вход</button>
+          <button type="button" data-mode="register" aria-pressed="false" data-i18n="Регистрация">Регистрация</button>
+        </div>
+        <button type="button" class="icon-btn" id="auth-close" aria-label="Закрыть" data-i18n-aria="Закрыть"><span data-ic="x"></span></button>
       </div>
       <label>Email<input name="email" type="email" autocomplete="username" required></label>
       <label><span data-i18n="Пароль">Пароль</span><input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
@@ -76,29 +107,25 @@
         <label><span data-i18n="Имя">Имя</span><input name="name" autocomplete="name" maxlength="100" required></label>
         <label><span data-i18n="Телефон">Телефон</span><input name="phone" type="tel" autocomplete="tel" minlength="5" maxlength="30" required></label>
       </fieldset>
-      <p class="auth-err" id="auth-err" role="alert"></p>
-      <button class="primary" id="auth-submit" type="submit">Войти</button>
-      <button class="linkbtn" id="forgot" type="button" data-i18n="Забыли пароль?">Забыли пароль?</button>
+      <p class="msg-line" id="auth-err" role="alert"></p>
+      <button class="btn primary" id="auth-submit" type="submit">Войти</button>
+      <button class="linkbtn" id="forgot" type="button" data-a="forgot" data-i18n="Забыли пароль?">Забыли пароль?</button>
     </form>
   </dialog>
-  <dialog class="auth" id="pw" aria-label="Восстановление пароля" data-i18n-aria="Восстановление пароля">
+
+  <dialog class="dlg" id="pw" aria-label="Восстановление пароля" data-i18n-aria="Восстановление пароля">
     <form id="pw-form">
-      <div class="auth-tabs">
-        <b id="pw-title"></b>
-        <button type="button" class="auth-close" id="pw-close" aria-label="Закрыть" data-i18n-aria="Закрыть">×</button>
-      </div>
+      <div class="dlg-head"><b id="pw-title"></b><button type="button" class="icon-btn" id="pw-close" aria-label="Закрыть" data-i18n-aria="Закрыть"><span data-ic="x"></span></button></div>
       <label id="pw-email">Email<input name="email" type="email" autocomplete="username" required></label>
       <label id="pw-new"><span data-i18n="Новый пароль">Новый пароль</span><input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
-      <p class="pw-msg" id="pw-msg" role="status"></p>
-      <button class="primary" id="pw-submit" type="submit"></button>
+      <p class="msg-line" id="pw-msg" role="status"></p>
+      <button class="btn primary" id="pw-submit" type="submit"></button>
     </form>
   </dialog>
-  <dialog class="auth" id="report" aria-label="Жалоба" data-i18n-aria="Жалоба">
+
+  <dialog class="dlg" id="report" aria-label="Жалоба" data-i18n-aria="Жалоба">
     <form id="report-form">
-      <div class="auth-tabs">
-        <b data-i18n="Пожаловаться">Пожаловаться</b>
-        <button type="button" class="auth-close" id="report-close" aria-label="Закрыть" data-i18n-aria="Закрыть">×</button>
-      </div>
+      <div class="dlg-head"><b data-i18n="Пожаловаться">Пожаловаться</b><button type="button" class="icon-btn" id="report-close" aria-label="Закрыть" data-i18n-aria="Закрыть"><span data-ic="x"></span></button></div>
       <label><span data-i18n="Причина">Причина</span><select name="reason">
         <option value="fraud" data-i18n="Мошенничество">Мошенничество</option>
         <option value="wrong_info" data-i18n="Неверная информация">Неверная информация</option>
@@ -108,11 +135,20 @@
         <option value="other" data-i18n="Другое">Другое</option>
       </select></label>
       <label><span data-i18n="Комментарий">Комментарий</span><input name="comment" maxlength="500"></label>
-      <p class="pw-msg" id="report-msg" role="status"></p>
-      <button class="primary" id="report-submit" type="submit" data-i18n="Отправить">Отправить</button>
+      <p class="msg-line" id="report-msg" role="status"></p>
+      <button class="btn primary" id="report-submit" type="submit" data-i18n="Отправить">Отправить</button>
     </form>
   </dialog>
-  <script src="/static/i18n.js" defer></script>
-  <script src="/static/app.js" defer></script>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/core.js"></script>
+  <script src="/static/js/canvas.js"></script>
+  <script src="/static/js/sell.js"></script>
+  <script src="/static/js/account.js"></script>
+  <script src="/static/js/auth.js"></script>
+  <script src="/static/js/chat.js"></script>
+  <script src="/static/js/main.js"></script>
 </body>
 </html>
