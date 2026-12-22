@@ -2,6 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -42,13 +43,27 @@ class Listing(Base):
     attrs: Mapped[dict] = mapped_column(JSONB, default=dict)  # поля категории
     photos: Mapped[list[str]] = mapped_column(JSONB, default=list)  # URL загруженных фото
 
+    # Семантический поиск. deferred: вектор (4 КБ) не тянется в обычных запросах, только когда к нему обращаются
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024), deferred=True, nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    embedding_hash: Mapped[str | None] = mapped_column(String(40), nullable=True)  # хэш текста: не пересчитываем зря
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     __table_args__ = (
-        Index("ix_listings_attrs", "attrs", postgresql_using="gin"),  # быстрый поиск внутри JSONB
+        Index(  # содержимое attrs ищется только через @>, для этого jsonb_path_ops меньше и быстрее
+            "ix_listings_attrs", "attrs", postgresql_using="gin", postgresql_ops={"attrs": "jsonb_path_ops"}
+        ),
+        Index(
+            "ix_listings_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
         Index("ix_listings_cat_price", "category_id", "price"),
     )
 

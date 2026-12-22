@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import time
 
 from redis import Redis, RedisError
 
@@ -16,11 +17,25 @@ client = Redis.from_url(
 )
 
 VERSION_KEY = "listings:version"
+VERSION_TTL = 2.0  # секунд держим версию в памяти процесса: убирает лишний запрос в Redis на каждый поиск
+
+_version: tuple[str, float] = ("0", 0.0)
+
+
+def _get_version() -> str:
+    global _version
+    value, at = _version
+    now = time.monotonic()
+    if at and now - at < VERSION_TTL:
+        return value
+    value = client.get(VERSION_KEY) or "0"
+    _version = (value, now)
+    return value
 
 
 def search_key(params: dict) -> str | None:
     try:
-        version = client.get(VERSION_KEY) or "0"
+        version = _get_version()
     except RedisError as e:
         log.warning("Redis недоступен: %s", e)
         return None
@@ -44,7 +59,9 @@ def set_json(key: str, value, ttl: int = 60) -> None:
 
 
 def invalidate_listings() -> None:
+    global _version
     try:
         client.incr(VERSION_KEY)
+        _version = ("0", 0.0)  # этот процесс сразу увидит новую версию
     except RedisError as e:
         log.warning("Не удалось сбросить кэш: %s", e)

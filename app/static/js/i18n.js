@@ -186,4 +186,8 @@ window.AZ = {
   "Удалить диалог": "Dialoqu sil",
   "Удалить этот диалог? Отменить это нельзя.": "Bu dialoq silinsin? Bunu geri qaytarmaq olmaz.",
   "Уже продано": "Artıq satılıb",
+  "Ниже рынка": "Bazardan ucuz", "Около рынка": "Bazar qiymətinə yaxın", "Выше рынка": "Bazardan baha",
+  "Ваша цена": "Sizin qiymət", "как медиана": "median qiymətlə eyni", "к медиане": "mediana nisbətən",
+  "Приблизительно: точных совпадений мало.": "Təxminidir: dəqiq uyğun elan azdır.",
+  "Оценка цены": "Qiymət təhlili", "Рыночная цена": "Bazar qiyməti", "Обычно": "Adətən", "объявлений": "elan sayı",
 };

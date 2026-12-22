@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import Numeric, case, func, or_, select
+from sqlalchemy import ARRAY, Integer, Numeric, case, cast, func, literal, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..core.config import settings
@@ -33,7 +33,8 @@ def condition(key: str, op: str, value):
 
 def _variants(word: str) -> list[str]:
     """Как ввели, нижний, ВЕРХНИЙ, С заглавной. В базах с локалью C ILIKE не сворачивает регистр кириллицы:
-    без вариантов «электрик» не нашёл бы «Электрик». В обычных UTF-8 локалях лишние варианты безвредны."""
+    без вариантов «электрик» не нашёл бы «Электрик». В обычных UTF-8 локалях лишние варианты безвредны.
+    Работают через GIN-индексы pg_trgm на title и description (см. миграцию)."""
     return list(dict.fromkeys([word, word.lower(), word.upper(), word.capitalize()]))
 
 
@@ -56,6 +57,36 @@ def ordering(sort: str):
     key, _, direction = sort.rpartition("_")
     col = price_azn() if key == "price" else number(key)
     return (col.desc() if direction == "desc" else col.asc()).nulls_last()
+
+
+def _active_where(
+    stmt,
+    category_id: int | None,
+    city: str | None,
+    price_min: Decimal | None,
+    price_max: Decimal | None,
+    filters: list[tuple[str, str, object]] | None,
+    q: str | None,
+    ids: list[int] | None = None,
+):
+    """Общие условия для списка и подсчёта, чтобы число и выдача не расходились."""
+    stmt = stmt.where(Listing.status == "active")
+    stmt = stmt.where(or_(Listing.owner_id.is_(None), ~Listing.owner.has(User.is_banned)))
+    if category_id is not None:
+        stmt = stmt.where(Listing.category_id == category_id)
+    if city:
+        stmt = stmt.where(Listing.city == city)
+    if price_min is not None:
+        stmt = stmt.where(price_azn() >= price_min)
+    if price_max is not None:
+        stmt = stmt.where(price_azn() <= price_max)
+    for key, op, value in filters or []:
+        stmt = stmt.where(condition(key, op, value))
+    for cond in keywords(q) if q else []:
+        stmt = stmt.where(cond)
+    if ids is not None:  # заранее найденная гибридная выдача (смысл + слова)
+        stmt = stmt.where(Listing.id.in_(ids))
+    return stmt
 
 
 class ListingRepo:
@@ -105,20 +136,105 @@ class ListingRepo:
         filters: list[tuple[str, str, object]] | None = None,
         sort: str = "newest",
         q: str | None = None,
+        ids: list[int] | None = None,
     ) -> list[Listing]:
-        stmt = select(Listing).options(joinedload(Listing.owner)).where(Listing.status == "active")
-        stmt = stmt.where(or_(Listing.owner_id.is_(None), ~Listing.owner.has(User.is_banned)))
-        if category_id is not None:
-            stmt = stmt.where(Listing.category_id == category_id)
-        if city:
-            stmt = stmt.where(Listing.city == city)
-        if price_min is not None:
-            stmt = stmt.where(price_azn() >= price_min)
-        if price_max is not None:
-            stmt = stmt.where(price_azn() <= price_max)
-        for key, op, value in filters or []:
-            stmt = stmt.where(condition(key, op, value))
-        for cond in keywords(q) if q else []:
-            stmt = stmt.where(cond)
-        stmt = stmt.order_by(ordering(sort), Listing.id.desc()).limit(limit).offset(offset)
+        stmt = _active_where(
+            select(Listing).options(joinedload(Listing.owner)),
+            category_id, city, price_min, price_max, filters, q, ids,
+        )
+        if ids is not None and sort == "newest":  # без явной сортировки порядок задаёт релевантность
+            rank = func.array_position(cast(literal(ids), ARRAY(Integer)), Listing.id)
+            stmt = stmt.order_by(rank)
+        else:
+            stmt = stmt.order_by(ordering(sort), Listing.id.desc())
+        stmt = stmt.limit(limit).offset(offset)
         return list(self.db.scalars(stmt))
+
+    def count_active(
+        self,
+        category_id: int | None = None,
+        city: str | None = None,
+        price_min: Decimal | None = None,
+        price_max: Decimal | None = None,
+        filters: list[tuple[str, str, object]] | None = None,
+        q: str | None = None,
+        ids: list[int] | None = None,
+    ) -> int:
+        stmt = _active_where(select(func.count(Listing.id)), category_id, city, price_min, price_max, filters, q, ids)
+        return self.db.scalar(stmt) or 0
+
+    def price_stats(
+        self,
+        category_id: int | None = None,
+        city: str | None = None,
+        filters: list[tuple[str, str, object]] | None = None,
+        q: str | None = None,
+    ) -> dict:
+        """Медиана, квартили, минимум и максимум цены в манатах по активным объявлениям с фиксированной ценой."""
+        p = price_azn()
+        stmt = _active_where(
+            select(
+                func.count(Listing.id),
+                func.percentile_cont(0.5).within_group(p),
+                func.percentile_cont(0.25).within_group(p),
+                func.percentile_cont(0.75).within_group(p),
+                func.min(p),
+                func.max(p),
+            ),
+            category_id, city, None, None, filters, q,
+        ).where(Listing.price_type == "fixed", Listing.price.is_not(None))
+        n, p50, p25, p75, low, high = self.db.execute(stmt).one()
+        f = lambda v: float(v) if v is not None else None  # noqa: E731
+        return {"n": n or 0, "p50": f(p50), "p25": f(p25), "p75": f(p75), "low": f(low), "high": f(high)}
+
+    def relevance_ids(
+        self,
+        qvec: list[float],
+        q: str,
+        category_id: int | None = None,
+        city: str | None = None,
+        price_min: Decimal | None = None,
+        price_max: Decimal | None = None,
+        filters: list[tuple[str, str, object]] | None = None,
+        max_distance: float = 0.55,
+        limit: int = 200,
+        rrf_k: int = 60,
+    ) -> list[int]:
+        """Гибридная выдача: id объявлений по убыванию релевантности.
+
+        Два списка внутри одних и тех же фильтров: по смыслу (косинусная близость векторов) и по словам
+        (все слова запроса есть в тексте, порядок по похожести названия). Списки сливаются по рангу (RRF):
+        объявление, которое хорошо в обоих, поднимается выше, а какой-то один способ не заглушает другой.
+        """
+        def scoped(stmt):
+            return _active_where(stmt, category_id, city, price_min, price_max, filters, None)
+
+        # Для фильтрованного поиска по HNSW включаем итеративное сканирование (pgvector 0.8+). На старых версиях
+        # параметр просто игнорируется, ошибки нет.
+        self.db.execute(select(func.set_config("hnsw.iterative_scan", "relaxed_order", True)))
+
+        dist = Listing.embedding.cosine_distance(qvec)
+        sem = self.db.execute(
+            scoped(select(Listing.id, dist.label("d")))
+            .where(Listing.embedding.is_not(None), dist <= max_distance)
+            .order_by(dist)
+            .limit(limit)
+        ).all()
+        sem.sort(key=lambda row: row.d)  # relaxed_order допускает небольшую неточность порядка
+
+        words = keywords(q)
+        lex = []
+        if words:
+            lex = self.db.execute(
+                scoped(select(Listing.id))
+                .where(*words)
+                .order_by(func.similarity(Listing.title, q).desc(), Listing.id.desc())
+                .limit(limit)
+            ).all()
+
+        score: dict[int, float] = {}
+        for rank, row in enumerate(sem):
+            score[row.id] = score.get(row.id, 0.0) + 1.0 / (rrf_k + rank + 1)
+        for rank, row in enumerate(lex):
+            score[row.id] = score.get(row.id, 0.0) + 1.0 / (rrf_k + rank + 1)
+        return [i for i, _ in sorted(score.items(), key=lambda kv: (-kv[1], kv[0]))][:limit]

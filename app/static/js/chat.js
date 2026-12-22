@@ -4,6 +4,29 @@
 const { $, $$, esc, ic, t, state: S, ACT } = App;
 const MAX_ATT = 6, IMG = ['image/jpeg', 'image/png', 'image/webp'];
 
+/* ---------- карточка оценки цены ---------- */
+const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
+const PRICE_VERDICT = { below: 'Ниже рынка', near: 'Около рынка', above: 'Выше рынка' };
+function priceHTML(d) {
+  // шкала от минимума до максимума; цена пользователя может выходить за края, тогда шкала расширяется
+  const lo = Math.min(d.low, d.my_price ?? d.low), hi = Math.max(d.high, d.my_price ?? d.high);
+  const pos = (v) => (hi > lo ? Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100)) : 50).toFixed(1);
+  const band = `left:${pos(d.p25)}%;width:${(pos(d.p75) - pos(d.p25)).toFixed(1)}%`;
+  const mine = d.my_price != null ? `<i class="pc-mine" style="left:${pos(d.my_price)}%" title="${esc(t('Ваша цена'))}"></i>` : '';
+  const verdict = d.verdict
+    ? `<div class="pc-verdict pc-${esc(d.verdict)}"><b>${esc(t(PRICE_VERDICT[d.verdict]))}</b><span>${d.diff_pct === 0 ? esc(t('как медиана')) : `${d.diff_pct > 0 ? '+' : '−'}${Math.abs(d.diff_pct)}% ${esc(t('к медиане'))}`}</span></div>`
+    : '';
+  const rough = d.scope === 'exact' ? '' : `<p class="pc-note">${esc(t('Приблизительно: точных совпадений мало.'))}</p>`;
+  return `<div class="pc" role="group" aria-label="${esc(t('Оценка цены'))}">
+    <div class="pc-head"><span>${esc(t('Рыночная цена'))}</span><b>${fmt(d.median)} ₼</b></div>
+    ${verdict}
+    <div class="pc-bar" aria-hidden="true"><i class="pc-band" style="${band}"></i><i class="pc-med" style="left:${pos(d.median)}%"></i>${mine}</div>
+    <div class="pc-scale"><span>${fmt(lo)}</span><span>${fmt(hi)} ₼</span></div>
+    <p class="pc-sub">${esc(t('Обычно'))} ${fmt(d.p25)} – ${fmt(d.p75)} ₼ · ${esc(t('объявлений'))}: ${d.n}</p>
+    ${rough}
+  </div>`;
+}
+
 /* ---------- рендер ---------- */
 function blockHTML(b, mi, bi) {
   if (b.type === 'rows') {
@@ -12,6 +35,7 @@ function blockHTML(b, mi, bi) {
     return `<div class="rows">${shown.map(App.rowHTML).join('')}${more}</div>`;
   }
   if (b.type === 'draft') return App.draftHTML(S.drafts[b.id]);
+  if (b.type === 'price') return priceHTML(b.d);
   if (b.type === 'login') return `<div class="btns"><button class="btn primary" data-a="login">${esc(t('Войти'))}</button></div>`;
   if (b.type === 'quick') return `<div class="quick">${b.items.map((q) => `<button class="pill" data-a="${q.a || 'say'}" data-q="${esc(q.q || '')}">${esc(t(q.label))}</button>`).join('')}</div>`;
   return '';
@@ -81,6 +105,8 @@ async function onAction(m, a) {
       if (items.length) m.blocks.push({ type: 'rows', category: cat, filters: a.filters || {}, items });
     } catch {}
     if (App.isWide()) App.openResults(cat, a.filters || {});
+  } else if (a.type === 'price') {
+    m.blocks.push({ type: 'price', d: a });
   } else if (a.type === 'sell_form') {
     const d = App.applySellForm(a);
     if (!m.blocks.some((b) => b.type === 'draft' && b.id === d.id)) m.blocks.push({ type: 'draft', id: d.id });
@@ -89,12 +115,25 @@ async function onAction(m, a) {
     S.resume = true;
     if (!m.blocks.some((b) => b.type === 'login')) m.blocks.push({ type: 'login' });
   } else if (a.type === 'favorites') {
-    ACT.favs();
+    if (S.token) {
+      try {
+        const res = await App.api('/favorites?limit=4&offset=0');
+        const items = res.ok ? await res.json() : [];
+        if (items.length) {
+          m.blocks.push({ type: 'rows', kind: 'favs', category: 'all', filters: {}, items });
+        }
+      } catch {}
+    }
+    if (App.isWide()) ACT.favs();
   }
   App.renderMsgs();
 }
 ACT.orows = (el) => {
   const b = S.msgs[+el.dataset.m].blocks[+el.dataset.b];
+  if (b.kind === 'favs') {
+    ACT.favs();
+    return;
+  }
   App.openResults(b.category, b.filters);
 };
 

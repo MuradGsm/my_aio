@@ -7,9 +7,11 @@ from sqlalchemy.orm import Session
 
 from ..categories import CATEGORIES
 from ..core import cache
+from ..core.config import settings
 from ..models import Category, Listing
 from ..repositories.listing_repo import ListingRepo
 from ..schemas.listing import ListingCreate, ListingOut, ListingUpdate
+from . import embedding_service
 from .media_service import owns_photo
 
 
@@ -262,6 +264,7 @@ class ListingService:
         )
         listing = self.repo.add(listing)
         cache.invalidate_listings()
+        embedding_service.schedule(listing.id)
         return listing
 
     def get(self, listing_id: int) -> Listing | None:
@@ -317,6 +320,7 @@ class ListingService:
 
         listing = self.repo.save(listing)
         cache.invalidate_listings()
+        embedding_service.schedule(listing.id)
         return listing
 
     def delete(self, listing_id: int, user_id: int) -> None:
@@ -335,6 +339,60 @@ class ListingService:
         if key:
             cache.set_json(key, [x.model_dump(mode="json") for x in items])
         return items
+
+    def _relevance(self, cat, city, price_min, price_max, parsed, q) -> list[int] | None:
+        """Гибридная выдача (смысл + слова) для текстового запроса.
+        None: выключено, запроса нет или эмбеддинг не получен. Тогда работает обычный поиск по словам."""
+        if not (q and q.strip() and settings.semantic_search):
+            return None
+        qvec = embedding_service.embed_query(q)
+        if qvec is None:
+            return None
+        ids = self.repo.relevance_ids(
+            qvec=qvec, q=q, category_id=cat.id if cat else None, city=city,
+            price_min=price_min, price_max=price_max, filters=parsed,
+            max_distance=settings.semantic_max_distance,
+        )
+        return ids or None
+
+    def count(
+        self,
+        category: str | None = None,
+        city: str | None = None,
+        price_min: Decimal | None = None,
+        price_max: Decimal | None = None,
+        filters: dict | None = None,
+        q: str | None = None,
+        **_ignored,  # sort, limit и прочее из общих параметров поиска
+    ) -> int:
+        """Сколько активных объявлений подходит. Без загрузки самих объявлений."""
+        cat = None
+        if category:
+            cat = self.repo.get_category(category)
+            if cat is None:
+                raise CategoryNotFound(category)
+        parsed = parse_filters(cat.fields if cat else [], filters or {})
+        key = cache.search_key(
+            {"count": True, "category": category, "city": city, "price_min": price_min,
+             "price_max": price_max, "filters": parsed, "q": q}
+        )
+        if key:
+            cached = cache.get_json(key)
+            if cached is not None:
+                return int(cached)
+        ids = self._relevance(cat, city, price_min, price_max, parsed, q)
+        n = self.repo.count_active(
+            category_id=cat.id if cat else None,
+            city=city,
+            price_min=price_min,
+            price_max=price_max,
+            filters=parsed,
+            q=None if ids else q,
+            ids=ids,
+        )
+        if key:
+            cache.set_json(key, n)
+        return n
 
     def _search_db(
         self,
@@ -360,6 +418,8 @@ class ListingService:
         if sort not in sorts:
             raise InvalidFilters(f"sort: одно из {', '.join(sorted(sorts))}")
 
+        parsed = parse_filters(fields, filters or {})
+        ids = self._relevance(cat, city, price_min, price_max, parsed, q)
         return self.repo.list_active(
             category_id=cat.id if cat else None,
             city=city,
@@ -367,7 +427,8 @@ class ListingService:
             price_max=price_max,
             limit=max(1, min(limit, 50)),
             offset=max(0, offset),
-            filters=parse_filters(fields, filters or {}),
+            filters=parsed,
             sort=sort,
-            q=q,
+            q=None if ids else q,
+            ids=ids,
         )

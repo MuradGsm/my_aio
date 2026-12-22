@@ -1,7 +1,7 @@
 # Сейчас в Docker только база и Redis. FastAPI запускаем локально.
 services:
   postgres:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: avto
       POSTGRES_PASSWORD: avto

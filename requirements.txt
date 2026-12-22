@@ -5,3 +5,4 @@ alembic
 psycopg[binary]
 redis
 pydantic-settings
+pgvector

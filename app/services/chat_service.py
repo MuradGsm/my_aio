@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from ..models import Chat, ChatTurn, User
 
 MAX_TURNS = 10  # сколько последних обменов видит LLM
-# какие результаты инструментов показываем при открытии старого диалога (login это одноразовая подсказка)
 HISTORY_ACTIONS = {"catalog", "sell_form", "favorites"}
 
 
@@ -35,15 +34,18 @@ def check_access(db: Session, chat_id: UUID, user: User | None) -> Chat | None:
     return chat
 
 
-def load_messages(db: Session, chat_id: UUID) -> list[BaseMessage]:
+def load_messages(db: Session, chat_id: UUID, max_turns: int = MAX_TURNS) -> list[BaseMessage]:
     q = (
         select(ChatTurn.messages)
         .where(ChatTurn.chat_id == chat_id)
         .order_by(ChatTurn.id.desc())
-        .limit(MAX_TURNS)
+        .limit(max_turns)
     )
+    raw_turns = list(reversed(list(db.scalars(q))))
     messages: list[BaseMessage] = []
-    for turn in reversed(list(db.scalars(q))):
+    for turn in raw_turns:
+        if not turn:
+            continue
         messages.extend(messages_from_dict(turn))
     return messages
 
@@ -62,7 +64,10 @@ def save_turn(
         .on_conflict_do_nothing(index_elements=[Chat.id])
     )
     chat = db.get(Chat, chat_id, populate_existing=True)
-    if chat.user_id is None and user_id is not None:  # гость вошёл посреди диалога
+    if chat is None:
+        db.rollback()
+        raise ChatNotFound(str(chat_id))
+    if chat.user_id is None and user_id is not None:
         chat.user_id = user_id
     elif chat.user_id is not None and chat.user_id != user_id:
         db.rollback()
@@ -95,7 +100,7 @@ def list_chats(db: Session, user_id: int, limit: int = 30, offset: int = 0) -> l
 
 def _own(db: Session, chat_id: UUID, user_id: int) -> Chat:
     chat = db.get(Chat, chat_id)
-    if chat is None or chat.user_id != user_id:  # чужой и несуществующий неразличимы
+    if chat is None or chat.user_id != user_id:
         raise ChatNotFound(str(chat_id))
     return chat
 

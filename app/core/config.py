@@ -42,5 +42,22 @@ class Settings(BaseSettings):
     max_photos: int = 10
     allowed_photo_types: tuple[str, ...] = ("image/jpeg", "image/png", "image/webp")
 
+    # семантический поиск (pgvector). Оба флага выключены, пока не сделана миграция и не заполнены вектора:
+    # 1) embed_index=true: новые объявления получают вектор; 2) python -m app.services.embedding_service;
+    # 3) semantic_search=true: поиск начинает учитывать смысл
+    embed_model: str = "baai/bge-m3"
+    embed_dim: int = 1024  # размерность колонки в базе (миграция semantic_001); модель должна отдавать ровно столько
+    # Провайдер эмбеддингов. По умолчанию тот же, что у чата. Подойдёт любой OpenAI-совместимый
+    # (например, https://api.openai.com/v1 с моделью text-embedding-3-small).
+    embed_base_url: str = ""
+    embed_api_key: str = ""
+    embed_send_dimensions: bool = False  # true: передавать dimensions=embed_dim (модели OpenAI v3 умеют отдавать 1024)
+    embed_input_type: bool = False  # true: передавать input_type query/passage (нужно моделям nv-embedqa)
+    embed_truncate_to_dim: bool = False  # true: длинный вектор (например, 4096) обрезается до embed_dim и нормируется (Matryoshka)
+    embed_extra_body: dict = {}  # любые доп. поля запроса, JSON в .env, например {"modality": "text"}
+    embed_index: bool = False
+    semantic_search: bool = False
+    semantic_max_distance: float = 0.55  # косинусное расстояние: дальше этого объявление не считается подходящим
+
 
 settings = Settings()

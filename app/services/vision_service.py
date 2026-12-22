@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import logging
 import re
@@ -6,8 +7,10 @@ from functools import lru_cache
 
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
+from PIL import Image, ImageOps
 
 from app.categories import CATEGORIES
+from app.core import cache
 from app.core.config import settings
 
 log = logging.getLogger(__name__)
@@ -17,6 +20,11 @@ PROP_TYPES = next(f["values"] for f in CATEGORIES["realty"]["fields"] if f["key"
 KINDS = ("car", "realty", "goods", "other")
 MIME = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 KEYS = ("make", "model", "body", "color", "prop_type", "item", "brand")
+
+MAX_SIDE = 768  # для распознавания хватает, а запрос становится в разы меньше и быстрее
+JPEG_QUALITY = 80
+CACHE_TTL = 60 * 60 * 24
+CACHE_VERSION = "v1"  # меняйте при смене PROMPT или модели
 
 PROMPT = """Посмотри на фото. Верни ТОЛЬКО JSON, без пояснений:
 {"kind": "...", "make": null, "model": null, "body": null, "color": null, "prop_type": null, "item": null, "brand": null}
@@ -40,8 +48,8 @@ def _llm() -> ChatOpenAI:
         base_url=settings.llm_base_url,
         api_key=settings.nvidia_api_key,
         temperature=0,
-        timeout=60,
-        max_retries=1,
+        timeout=25,
+        max_retries=0,
     )
 
 
@@ -64,6 +72,7 @@ def parse_photo_answer(raw: str) -> dict:
         data = {}
     if not isinstance(data, dict):
         data = {}
+
     def text(v):
         v = str(v).strip()[:60] if v else ""
         return None if v.lower() in ("", "null", "none", "unknown", "n/a") else v
@@ -84,17 +93,43 @@ def parse_photo_answer(raw: str) -> dict:
     return {"kind": out["kind"], **{k: (out[k] if k in allowed else None) for k in KEYS}}
 
 
+def _small_jpeg_b64(path) -> str:
+    """Уменьшает фото до MAX_SIDE и пересжимает в JPEG: меньше трафика и быстрее ответ модели."""
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im)
+        im.thumbnail((MAX_SIDE, MAX_SIDE))
+        if im.mode != "RGB":
+            im = im.convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=JPEG_QUALITY)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 def read_photo(url: str) -> dict:
-    """Что на фото: kind (car, realty, goods, other) и догадки по полям. Это догадка, не факт."""
+    """Что на фото: kind (car, realty, goods, other) и догадки по полям. Это догадка, не факт.
+    Результат кэшируется по имени файла: оно случайное и уникальное для каждой загрузки."""
     path = _photo_path(url)
-    b64 = base64.b64encode(path.read_bytes()).decode()
+    key = f"vision:{CACHE_VERSION}:{path.name}"
+    cached = cache.get_json(key)
+    if cached is not None:
+        return cached
     msg = HumanMessage(
         content=[
             {"type": "text", "text": PROMPT},
-            {"type": "image_url", "image_url": {"url": f"data:{MIME[path.suffix]};base64,{b64}"}},
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{_small_jpeg_b64(path)}"}},
         ]
     )
-    return parse_photo_answer(_llm().invoke([msg]).text)
+    info = parse_photo_answer(_llm().invoke([msg]).text)
+    cache.set_json(key, info, ttl=CACHE_TTL)
+    return info
+
+
+def warm_photo(url: str) -> None:
+    """Запускается в фоне сразу после загрузки: к моменту сообщения подсказка уже в кэше."""
+    try:
+        read_photo(url)
+    except Exception:
+        log.warning("Предзапуск vision не удался: %s", url, exc_info=True)
 
 
 def describe_photo(info: dict) -> str:
@@ -135,6 +170,7 @@ def photo_exists(url: str) -> bool:
         return True
     except InvalidPhotoUrl:
         return False
+
 
 if __name__ == "__main__":
     import sys

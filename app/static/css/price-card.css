@@ -1,0 +1,17 @@
+/* Карточка оценки цены в чате. Добавьте в конец styles.css. Цвета берутся из токенов, запасные значения на случай других имён. */
+.pc { margin: 10px 0 2px; padding: 14px 16px; border: 1px solid var(--line, rgba(127,127,127,.28)); border-radius: 14px; max-width: 420px; }
+.pc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pc-head span { color: var(--ink-3, #8a8a8a); font-size: 13px; }
+.pc-head b { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.pc-verdict { display: flex; gap: 8px; align-items: baseline; margin-top: 6px; font-size: 13px; }
+.pc-verdict b { font-weight: 600; }
+.pc-verdict span { color: var(--ink-3, #8a8a8a); }
+.pc-below b { color: #1f9d55; }
+.pc-above b { color: #c77700; }
+.pc-bar { position: relative; height: 8px; margin: 16px 0 6px; border-radius: 99px; background: var(--line, rgba(127,127,127,.22)); }
+.pc-band { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--accent, #4b6bfb); opacity: .38; }
+.pc-med { position: absolute; top: -4px; width: 2px; height: 16px; margin-left: -1px; border-radius: 2px; background: var(--ink, currentColor); }
+.pc-mine { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent, #4b6bfb); border: 2px solid var(--bg, #fff); box-shadow: 0 0 0 1px var(--accent, #4b6bfb); }
+.pc-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3, #8a8a8a); }
+.pc-sub { margin: 10px 0 0; font-size: 13px; color: var(--ink-3, #8a8a8a); }
+.pc-note { margin: 6px 0 0; font-size: 12px; color: var(--ink-3, #8a8a8a); }

@@ -2,7 +2,7 @@
 import json
 import logging
 
-from redis import RedisError
+from redis import RedisError, WatchError
 
 from app.core.cache import client
 from app.core.config import settings
@@ -17,9 +17,23 @@ def _photos_key(session_id: str) -> str:
 
 
 def save_photos(session_id: str, photos: list[str]) -> None:
+    key = _photos_key(session_id)
+    limit = settings.max_photos
     try:
-        merged = list(dict.fromkeys([*load_photos(session_id), *photos]))[: settings.max_photos]
-        client.setex(_photos_key(session_id), TTL, json.dumps(merged))
+        for _ in range(3):
+            with client.pipeline() as pipe:
+                try:
+                    pipe.watch(key)
+                    raw = pipe.get(key)
+                    current = json.loads(raw) if raw else []
+                    merged = list(dict.fromkeys([*current, *photos]))[:limit]
+                    pipe.multi()
+                    pipe.setex(key, TTL, json.dumps(merged))
+                    pipe.execute()
+                    return
+                except WatchError:
+                    continue
+        log.warning("Не удалось атомарно сохранить фото сессии %s после ретраев", session_id)
     except RedisError as e:
         log.warning("Не удалось сохранить фото сессии: %s", e)
 
