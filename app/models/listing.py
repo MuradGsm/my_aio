@@ -40,6 +40,13 @@ class Listing(Base):
     city: Mapped[str] = mapped_column(String(50), index=True)
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)  # active, sold, hidden
 
+    # локация, общая для всех разделов (app/core/locations.py)
+    metro: Mapped[str | None] = mapped_column(String(50), index=True, nullable=True)
+    settlement: Mapped[str | None] = mapped_column(String(50), index=True, nullable=True)
+    landmark: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    lat: Mapped[float | None] = mapped_column(nullable=True)
+    lon: Mapped[float | None] = mapped_column(nullable=True)
+
     attrs: Mapped[dict] = mapped_column(JSONB, default=dict)  # поля категории
     photos: Mapped[list[str]] = mapped_column(JSONB, default=list)  # URL загруженных фото
 

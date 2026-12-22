@@ -95,7 +95,8 @@ GROUP_AZ = {
 }
 apply_az(FIELDS, AZ, GROUP_AZ)
 
-CATEGORY = {"slug": "realty", "title": "Недвижимость", "fields": FIELDS, "title_az": "Daşınmaz əmlak", "price_ui": ('Цена', 'Qiymət')}
+CATEGORY = {"slug": "realty", "title": "Недвижимость", "fields": FIELDS, "title_az": "Daşınmaz əmlak", "price_ui": ('Цена', 'Qiymət'),
+            "location": True}  # метро, посёлок, ориентир
 # Подсказки для агента. Не входят в CATEGORY: туда смотрят update_fields.py и API.
 PRICE_LABEL = "Цена (при аренде за месяц, при посуточной аренде за сутки)"
 SEARCH_HINT = "Название района Баку бери из схемы. Метраж квартиры это area, сотки участка это sot."
@@ -103,6 +104,7 @@ PROMPT = """«купить, satılır, satın alıram» -> deal=Продажа; 
 «3-комнатная, 3 otaqlı» -> rooms=3 (в поиске rooms_min=3 и rooms_max=3). «новостройка, yeni tikili» -> building=Новостройка. «kupçalı, с купчей» -> documents=Купчая (выписка). «ипотека, ipoteka» -> mortgage=true. «собственник, sahibindən» -> seller_type=Собственник.
 Если продавец не назвал вид сделки, спроси один раз: продажа, аренда или посуточно.
 У участка площадь в сотках (sot), метры не спрашивай. Этаж не может быть больше числа этажей в здании.
+«Elmlər m.», «м. Гянджлик», «у метро Нариманов» -> metro. «Bakıxanov qəs.», «в посёлке Бина» -> settlement. Ориентир («рядом с парком») -> landmark при продаже.
 Для оценки цены обязательны deal и prop_type: если они неизвестны, сначала спроси."""
 # Оценка цены: без этих полей сравнивать нечего; выборку не расширяем (ни комнаты, ни город не отбрасываем).
 PRICE_RULES = {

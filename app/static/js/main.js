@@ -77,6 +77,7 @@ async function init() {
     App.restoreSession(),
     App.getJSON('/categories').then((list) => { for (const c of list) S.cats[c.slug] = c; }).catch(() => {}),
     App.getJSON('/listings/cities').then((c) => { S.cities = c; }).catch(() => {}),
+    App.getJSON('/listings/locations').then((p) => { S.places = p; }).catch(() => {}),
   ]);
   App.renderSide();
   App.renderSuggest();

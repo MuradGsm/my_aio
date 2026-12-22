@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..categories import CATEGORIES
 from ..core import cache
 from ..core.config import settings
+from ..core.locations import BAKU, NORMALIZERS
 from ..models import Category, Listing
 from ..repositories.listing_repo import ListingRepo
 from ..schemas.listing import ListingCreate, ListingOut, ListingUpdate
@@ -163,6 +164,12 @@ def parse_filters(fields: list[dict], raw: dict) -> list[tuple[str, str, object]
     for name, v in raw.items():
         if v is None or v == "" or v == []:
             continue
+        if name in NORMALIZERS:  # метро и посёлок: колонки, общие для всех разделов
+            try:
+                out.append((name, "col", NORMALIZERS[name](v)))
+            except ValueError as e:
+                raise InvalidFilters(f"{name}: {e}") from None
+            continue
         if name not in allowed:
             raise InvalidFilters(f"Неизвестный фильтр: {name}")
         f, op = allowed[name]
@@ -225,6 +232,19 @@ def resolve_price(listing: Listing, data: ListingUpdate) -> tuple[Decimal | None
     return price, price_type
 
 
+LOCATION_KEYS = ("metro", "settlement", "landmark", "lat", "lon")
+
+
+def check_location(city: str, location: dict) -> None:
+    errors = []
+    if city != BAKU and (location.get("metro") or location.get("settlement")):
+        errors.append("Метро и посёлок указываются только для Баку")
+    if (location.get("lat") is None) != (location.get("lon") is None):
+        errors.append("Укажите обе координаты или ни одной")
+    if errors:
+        raise InvalidAttrs(errors)
+
+
 def _title_part(f: dict, v) -> str:
     if isinstance(v, float) and v.is_integer():
         v = int(v)
@@ -249,6 +269,8 @@ class ListingService:
         attrs = clean_attrs(cat.fields, data.attrs)
         price, price_type = fit_price(cat.slug, data.price, data.price_type)
         check_price_links(cat.fields, attrs, price)
+        location = {k: getattr(data, k) for k in LOCATION_KEYS}
+        check_location(data.city, location)
         title = data.title or build_title(cat.title, cat.fields, attrs)
         listing = Listing(
             category_id=cat.id,
@@ -259,6 +281,7 @@ class ListingService:
             price_type=price_type,
             currency=data.currency,
             city=data.city,
+            **location,
             attrs=attrs,
             photos=data.photos,
         )
@@ -298,6 +321,14 @@ class ListingService:
             clean_attrs(category.fields, {**listing.attrs, **data.attrs}) if data.attrs is not None else listing.attrs
         )
         check_price_links(category.fields, attrs, price)
+        city = data.city or listing.city
+        sent = {k: getattr(data, k) for k in LOCATION_KEYS if k in data.model_fields_set}
+        location = {k: getattr(listing, k) for k in LOCATION_KEYS} | sent
+        if city != BAKU:  # объявление переехало из Баку: старые метро и посёлок убираем
+            location |= {k: None for k in ("metro", "settlement") if k not in sent}
+        check_location(city, location)
+        for key, value in location.items():
+            setattr(listing, key, value)
 
         if data.attrs is not None:
             listing.attrs = attrs

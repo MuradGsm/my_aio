@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUserDep, DbDep, ListingServiceDep
 from app.core.cities import cities_for_api
+from app.core.locations import locations_for_api
 from app.core.ratelimit import limit_auth, limit_phone
 from app.models.listing import Report
 from app.schemas.listing import City, ListingCreate, ListingOut, ListingUpdate
@@ -41,6 +42,12 @@ def list_cities():
     return cities_for_api()
 
 
+@router.get("/locations")
+def list_locations():
+    """Метро и посёлки Баку для форм и фильтров."""
+    return locations_for_api()
+
+
 @router.get("/my", response_model=list[ListingOut])
 def my_listings(service: ListingServiceDep, current_user: CurrentUserDep):
     return service.list_by_owner(current_user.id)
@@ -63,7 +70,8 @@ def list_listings(
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """q: слова для поиска по названию и описанию. Цена в AZN. Остальные параметры зависят от категории (см. /categories/{slug}):
-    числовые поля -> <key>_min, <key>_max; остальные -> <key>. Несколько значений multi через запятую."""
+    числовые поля -> <key>_min, <key>_max; остальные -> <key>. Несколько значений multi через запятую.
+    Для любого раздела: metro, settlement (русское или азербайджанское название)."""
     if price_min is not None and price_max is not None and price_min > price_max:
         raise HTTPException(422, "price_min больше price_max")
     filters = {k: v for k, v in request.query_params.items() if k not in COMMON_PARAMS}

@@ -215,6 +215,7 @@ function panelHTML(d) {
   const common = `<div class="fgrid"><label class="fld"><span>${esc(t('Город'))}</span><select data-f="city"><option value="">${esc(t('Любой'))}</option>${cities}</select></label>
     <label class="fld"><span>${esc(t('Сортировка'))}</span><select data-f="sort">${sortOptions(d).map(([v, l]) => `<option value="${v}" ${d.f.sort === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     ${hasPrice ? `<div class="fld wide"><span>${esc(pl)}, AZN</span><div class="range"><input type="number" inputmode="decimal" min="0" data-f="price_min" placeholder="${esc(t('от'))}" value="${esc(d.f.price_min)}" aria-label="${esc(pl)}: ${esc(t('от'))}"><input type="number" inputmode="decimal" min="0" data-f="price_max" placeholder="${esc(t('до'))}" value="${esc(d.f.price_max)}" aria-label="${esc(pl)}: ${esc(t('до'))}"></div></div>` : ''}</div>`;
+  const loc = cat && cat.location ? `<div class="fgrid">${App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-f="${k}">${App.placeOptions(k, d.f.attrs[k], 'Любой')}</select></label>`).join('')}</div>` : '';
   let groups = '', last = null;
   for (const f of filterFields(d)) {
     const g = App.groupF(f);
@@ -222,7 +223,7 @@ function panelHTML(d) {
     groups += control(f, d);
   }
   groups += last ? '</div>' : '';
-  return `<div class="fpanel" id="fpanel">${common}${groups}<div class="fpanel-actions"><button class="btn primary grow" data-a="rapply">${esc(t('Показать'))}</button><button class="btn" data-a="rreset">${esc(t('Сбросить'))}</button></div></div>`;
+  return `<div class="fpanel" id="fpanel">${common}${loc}${groups}<div class="fpanel-actions"><button class="btn primary grow" data-a="rapply">${esc(t('Показать'))}</button><button class="btn" data-a="rreset">${esc(t('Сбросить'))}</button></div></div>`;
 }
 function chipsHTML(d) {
   const key = chipKey(d), f = key && App.fieldOf(d.category, key);
@@ -267,6 +268,7 @@ ACT.rchip = (el) => {
   el.dataset.v ? (d.f.attrs[k] = el.dataset.v) : delete d.f.attrs[k];
   // поля, которые перестали подходить к выбранному типу, сбрасываем
   const live = new Set(filterFields(d).flatMap((f) => (f.type === 'int' || f.type === 'float' ? [`${f.key}_min`, `${f.key}_max`] : [f.key])));
+  for (const [key] of App.LOC) live.add(key);
   for (const key of Object.keys(d.f.attrs)) if (key !== k && !live.has(key)) delete d.f.attrs[key];
   reload(d);
 };
@@ -286,6 +288,8 @@ function specsHTML(l) {
     const v = App.attrText(f, a[f.key]);
     if (v !== '') rows.push([App.labelF(f), v]);
   }
+  for (const [k, name] of App.LOC) if (l[k]) rows.push([t(name), App.placeT(k, l[k])]);
+  if (l.landmark) rows.push([t('Ориентир'), l.landmark]);
   rows.push([t('Размещено'), fmtDate(l.created_at)]);
   return `<dl class="specs">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }

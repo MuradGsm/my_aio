@@ -99,6 +99,12 @@ def build_text(listing: Listing, category: Category) -> str:
     """Что именно превращается в вектор: категория, название, город, поля и описание. Цена не нужна, её ловят фильтры."""
     fields = {f["key"]: f for f in category.fields}
     parts = [category.title, listing.title, listing.city]
+    if listing.metro:
+        parts.append(f"метро {listing.metro}")
+    if listing.settlement:
+        parts.append(f"посёлок {listing.settlement}")
+    if listing.landmark:
+        parts.append(f"ориентир: {listing.landmark}")
     for key, value in (listing.attrs or {}).items():
         label = fields.get(key, {}).get("label", key)
         if value is True:
