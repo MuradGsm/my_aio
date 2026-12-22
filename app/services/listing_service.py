@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
-from ..categories import CATEGORIES
+from ..categories import AGENT_HINTS, CATEGORIES
 from ..core import cache
 from ..core.config import settings
 from ..core.locations import BAKU, NORMALIZERS
@@ -245,6 +245,11 @@ def check_location(city: str, location: dict) -> None:
         raise InvalidAttrs(errors)
 
 
+def has_unit_price(slug: str) -> bool:
+    """Раздел с ценой за м² (realty.PRICE_RULES)."""
+    return "per_unit_default" in AGENT_HINTS.get(slug, {}).get("price_rules", {})
+
+
 def _title_part(f: dict, v) -> str:
     if isinstance(v, float) and v.is_integer():
         v = int(v)
@@ -445,6 +450,8 @@ class ListingService:
         fields = cat.fields if cat else []
 
         sorts = {"newest", "price_asc", "price_desc"}
+        if cat and has_unit_price(cat.slug):
+            sorts |= {"unit_price_asc", "unit_price_desc"}
         sorts |= {f"{f['key']}_{d}" for f in fields if f.get("sortable") for d in ("asc", "desc")}
         if sort not in sorts:
             raise InvalidFilters(f"sort: одно из {', '.join(sorted(sorts))}")
