@@ -2,10 +2,11 @@
 
 Все цифры считает база (медиана и квартили), LLM их только пересказывает: выдумать цену она не может.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
+from ..categories import AGENT_HINTS
 from ..core import cache
 from ..repositories.listing_repo import ListingRepo
 from .listing_service import CategoryNotFound, parse_filters
@@ -42,8 +43,18 @@ class PriceEstimate:
     my_price: int | None = None
     diff_pct: int | None = None  # на сколько процентов цена пользователя отличается от медианы
     verdict: str | None = None  # below | near | above
+    missing: list[str] = field(default_factory=list)  # каких обязательных условий не хватает
+    unit: str | None = None  # м² | сот.
+    unit_median: int | None = None
+    unit_p25: int | None = None
+    unit_p75: int | None = None
 
     def to_text(self) -> str:
+        if self.missing:
+            return (
+                f"Для оценки не хватает: {', '.join(self.missing)}. Спроси об этом пользователя. "
+                "Никаких цифр от себя не называй."
+            )
         if self.scope == "none":
             return (
                 f"Для оценки мало данных: подходящих объявлений {self.n}, нужно хотя бы {MIN_SAMPLE}. "
@@ -56,6 +67,11 @@ class PriceEstimate:
         ]
         if self.scope in SCOPE_NOTES and SCOPE_NOTES[self.scope]:
             lines.append(SCOPE_NOTES[self.scope])
+        if self.unit_median is not None:
+            lines.append(
+                f"Цена за {self.unit}: медиана {_money(self.unit_median)}, типичный диапазон "
+                f"{_money(self.unit_p25)} до {_money(self.unit_p75)}."
+            )
         if self.verdict and self.diff_pct is not None:
             if self.diff_pct == 0:
                 rel = "равна медиане"
@@ -70,11 +86,24 @@ def _artifact(self) -> dict | None:
     """Данные для карточки в чате. Нет оценки: карточки нет, агент просто скажет, что данных мало."""
     if self.scope == "none":
         return None
-    keys = ("n", "scope", "median", "p25", "p75", "low", "high", "my_price", "diff_pct", "verdict")
+    keys = ("n", "scope", "median", "p25", "p75", "low", "high", "my_price", "diff_pct", "verdict",
+            "unit", "unit_median", "unit_p25", "unit_p75")
     return {"type": "price", "category": self.category, **{k: getattr(self, k) for k in keys}}
 
 
 PriceEstimate.to_artifact = _artifact
+
+
+def _widen(parsed: list, tolerance: dict) -> list:
+    """Точное значение (min == max) превращает в диапазон: area=60 -> 51..69."""
+    by = {(k, op): v for k, op, v in parsed}
+    out = []
+    for k, op, v in parsed:
+        pct = tolerance.get(k)
+        if pct and by.get((k, "min")) == by.get((k, "max")):
+            v = round(v * (1 - pct if op == "min" else 1 + pct), 2)
+        out.append((k, op, v))
+    return out
 
 
 class PriceService:
@@ -94,10 +123,25 @@ class PriceService:
             raise CategoryNotFound(category)
         parsed = parse_filters(cat.fields, filters or {})  # InvalidFilters поднимется наверх
 
+        rules = AGENT_HINTS.get(category, {}).get("price_rules", {})
+        given = {k: v for k, _, v in parsed}
+        missing = [f["label"] for f in cat.fields if f["key"] in rules.get("required", []) and f["key"] not in given]
+        if missing:
+            return PriceEstimate(category=category, missing=missing)
+        parsed = _widen(parsed, rules.get("tolerance", {}))
+        per, unit = rules.get("per_unit", {}).get(given.get("prop_type"), rules.get("per_unit_default", (None, None)))
+        if given.get("deal") == "Посуточно":  # посуточную аренду за метр не считают
+            per = unit = None
+
         key = cache.search_key({"price_est": category, "city": city, "q": q, "filters": parsed})
         stats = cache.get_json(key) if key else None
         if stats is None:
-            stats = self._compute(cat.id, city, q, parsed)
+            stats = self._compute(cat.id, city, q, parsed, strict=rules.get("strict", False))
+            if per and stats["scope"] != "none":
+                row = self.repo.price_stats(category_id=cat.id, city=city, filters=parsed, q=q, per=per)
+                if row["n"] >= MIN_SAMPLE:
+                    stats |= {"unit": unit, "unit_median": round(row["p50"]),
+                              "unit_p25": round(row["p25"]), "unit_p75": round(row["p75"])}
             if key:
                 cache.set_json(key, stats, ttl=CACHE_TTL)
 
@@ -108,13 +152,13 @@ class PriceService:
             est.verdict = "below" if est.diff_pct < -NEAR_PCT else "above" if est.diff_pct > NEAR_PCT else "near"
         return est
 
-    def _compute(self, category_id: int, city: str | None, q: str | None, parsed: list) -> dict:
+    def _compute(self, category_id: int, city: str | None, q: str | None, parsed: list, strict: bool = False) -> dict:
         """Сначала точные условия, потом шире: без города, потом без числовых диапазонов."""
         attempts = [("exact", city, parsed)]
-        if city:
+        if city and not strict:
             attempts.append(("any_city", None, parsed))
         soft = [p for p in parsed if p[1] in ("text", "contains")]
-        if len(soft) < len(parsed):
+        if len(soft) < len(parsed) and not strict:
             attempts.append(("broad", None, soft))
 
         first_n = 0

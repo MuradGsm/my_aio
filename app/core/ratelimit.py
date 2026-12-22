@@ -57,6 +57,15 @@ def limit_auth(*rules: tuple[str, int, int]) -> None:
         log.warning("Rate limit недоступен: %s", e)
 
 
+def limit_phone(request: Request, user: OptionalUserDep) -> None:
+    ip = client_ip(request)
+    if user is None:
+        who, per_hour, per_day = f"ip:{ip}", settings.phone_guest_per_hour, settings.phone_guest_per_day
+    else:
+        who, per_hour, per_day = f"user:{user.id}", settings.phone_user_per_hour, settings.phone_user_per_day
+    limit_auth((f"phone:hour:{who}", per_hour, 3600), (f"phone:day:{who}", per_day, 86400))
+
+
 def clear(key: str) -> None:
     try:
         client.delete(f"rl:{key}")

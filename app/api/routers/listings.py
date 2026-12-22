@@ -1,13 +1,13 @@
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUserDep, DbDep, ListingServiceDep
 from app.core.cities import cities_for_api
-from app.core.ratelimit import limit_auth
+from app.core.ratelimit import limit_auth, limit_phone
 from app.models.listing import Report
 from app.schemas.listing import City, ListingCreate, ListingOut, ListingUpdate
 from app.services.listing_service import (
@@ -87,7 +87,7 @@ def get_listing(listing_id: int, service: ListingServiceDep):
     return listing
 
 
-@router.get("/{listing_id}/phone")
+@router.get("/{listing_id}/phone", dependencies=[Depends(limit_phone)])
 def get_listing_phone(listing_id: int, service: ListingServiceDep):
     listing = service.get(listing_id)
     if listing is None or listing.owner is None or not listing.owner.phone:

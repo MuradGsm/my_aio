@@ -169,12 +169,15 @@ class ListingRepo:
         city: str | None = None,
         filters: list[tuple[str, str, object]] | None = None,
         q: str | None = None,
+        per: str | None = None,
     ) -> dict:
-        """Медиана, квартили, минимум и максимум цены в манатах по активным объявлениям с фиксированной ценой."""
-        p = price_azn()
+        """per: ключ числового поля, тогда считается цена за единицу (area: за м²).
+
+        Медиана, квартили, минимум и максимум цены в манатах по активным объявлениям с фиксированной ценой."""
+        p = price_azn() if per is None else price_azn() / func.nullif(number(per), 0)
         stmt = _active_where(
             select(
-                func.count(Listing.id),
+                func.count(p),
                 func.percentile_cont(0.5).within_group(p),
                 func.percentile_cont(0.25).within_group(p),
                 func.percentile_cont(0.75).within_group(p),
