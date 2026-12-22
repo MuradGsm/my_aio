@@ -45,3 +45,11 @@ def test_agent_understands_metro(make_user, make_listing):
     msg = tool.invoke({"name": tool.name, "args": {"metro": "Гянджлик"}, "id": "1", "type": "tool_call"})
     assert msg.artifact["filters"]["metro"] == "Гянджлик"
     assert "1" in msg.content
+
+
+def test_map_point_can_be_removed(client, make_user, make_listing):
+    user, _ = make_user()
+    url = f"/listings/{make_listing(user, lat=40.4, lon=49.85)['id']}"
+    assert client.patch(url, json={"price": 900}, headers=user).json()["lat"] == 40.4
+    assert client.patch(url, json={"lat": None, "lon": None}, headers=user).json()["lat"] is None
+    assert client.get("/listings/locations").json()["map"]["url"].startswith("https://")

@@ -409,3 +409,6 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, .4); }
 .btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
 .icon-btn:active, .btn:active, .pill:active, .send:not(:disabled):active { transform: scale(.97); }
 h1, h2, h3 { text-wrap: balance; }
+
+/* карта */
+.map { height: 260px; border-radius: 12px; overflow: hidden; isolation: isolate; }

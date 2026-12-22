@@ -187,7 +187,7 @@ window.AZ = {
   "Удалить этот диалог? Отменить это нельзя.": "Bu dialoq silinsin? Bunu geri qaytarmaq olmaz.",
   "Уже продано": "Artıq satılıb",
   "Ниже рынка": "Bazardan ucuz", "Около рынка": "Bazar qiymətinə yaxın", "Выше рынка": "Bazardan baha",
-  "Ваша цена": "Sizin qiymət", "Метро": "Metro", "Посёлок": "Qəsəbə", "Ориентир": "Nişangah", "За": "1", "м²": "m²", "сот.": "sot", "как медиана": "median qiymətlə eyni", "к медиане": "mediana nisbətən",
+  "Ваша цена": "Sizin qiymət", "Метро": "Metro", "Посёлок": "Qəsəbə", "Ориентир": "Nişangah", "Точка на карте": "Xəritədə nöqtə", "необязательно, увидят все": "məcburi deyil, hamı görəcək", "Убрать точку": "Nöqtəni sil", "За": "1", "м²": "m²", "сот.": "sot", "как медиана": "median qiymətlə eyni", "к медиане": "mediana nisbətən",
   "Приблизительно: точных совпадений мало.": "Təxminidir: dəqiq uyğun elan azdır.",
   "Оценка цены": "Qiymət təhlili", "Рыночная цена": "Bazar qiyməti", "Обычно": "Adətən", "объявлений": "elan sayı",
 };

@@ -313,7 +313,7 @@ function detailHTML(l) {
   const status = l.status && l.status !== 'active' ? `<span class="tag warn">${esc(t(l.status === 'sold' ? 'Продано' : l.status === 'hidden' ? 'Скрыто' : 'Заблокировано модератором'))}</span>` : '';
   return `<div class="d">${noMedia ? '' : `<div class="d-media">${main}</div>${thumbs}`}
     <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div></div>
-    ${specsHTML(l)}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
+    ${specsHTML(l)}${l.lat != null ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
 }
 views.detail = {
   title: (d) => (d.item ? App.catTitle(d.item.category) : ''),
@@ -331,7 +331,10 @@ views.detail = {
     const write = l.seller ? `<button class="btn" data-a="write" data-id="${l.id}">${ic('message', 16)}${esc(t('Написать'))}</button>` : '';
     return `${main}${phone}${write}${favBtn(l, 'icon-btn fav-foot')}`;
   },
-  mount(d) { if (!d.item && !d.error && !d.loading) loadDetail(d); },
+  mount(d) {
+    if (!d.item && !d.error && !d.loading) loadDetail(d);
+    else if (d.item && d.item.lat != null) App.mountMap($('#dmap'), d.item);
+  },
 };
 async function loadDetail(d) {
   d.loading = true;
