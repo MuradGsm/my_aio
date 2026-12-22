@@ -26,6 +26,8 @@ def condition(key: str, op: str, value):
         return number(key) >= value
     if op == "max":
         return number(key) <= value
+    if op == "col":
+        return getattr(Listing, key) == value
     if op == "text":  # без учёта регистра: bmw == BMW
         return func.lower(Listing.attrs[key].astext) == func.lower(value)
     return Listing.attrs.contains({key: value})  # enum, bool, multi (все отмеченные)
@@ -46,7 +48,8 @@ def keywords(q: str):
         for v in _variants(word):
             esc = v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             pattern = f"%{esc}%"
-            like_any += [Listing.title.ilike(pattern, escape="\\"), Listing.description.ilike(pattern, escape="\\")]
+            like_any += [Listing.title.ilike(pattern, escape="\\"), Listing.description.ilike(pattern, escape="\\"),
+                         Listing.landmark.ilike(pattern, escape="\\")]
         conds.append(or_(*like_any))
     return conds
 

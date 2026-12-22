@@ -7,6 +7,7 @@ from pydantic import Field, create_model
 
 from app.categories import AGENT_HINTS, CATEGORIES
 from app.core.cities import NAMES as CITY_NAMES
+from app.core.locations import BAKU, METRO_NAMES, SETTLEMENT_NAMES
 from app.core.db import SessionLocal
 from app.schemas.listing import City, Currency
 from app.services.favorite_service import FavoriteService
@@ -62,6 +63,13 @@ def _hint(f: dict) -> str:
 
 def _arg(tp, description: str | None = None):
     return (tp | None, Field(default=None, description=description))
+
+
+def _location_args() -> dict:
+    return {
+        "metro": _arg(Literal[tuple(METRO_NAMES)], "Станция метро Баку. Elmlər m. = Элмляр Академиясы"),
+        "settlement": _arg(Literal[tuple(SETTLEMENT_NAMES)], "Посёлок (qəsəbə) в Баку, не станция метро"),
+    }
 
 
 def _normalize_search_values(given: dict) -> dict:
@@ -134,6 +142,8 @@ def _filter_args(spec: dict, with_price: bool = True, with_sort: bool = True) ->
         "q": _arg(str, "Слова для поиска по названию и описанию (товар, профессия, услуга). Только то, что назвал пользователь"),
         "city": _arg(City, CITY_HINT),
     }
+    if spec.get("location"):
+        args |= _location_args()
     if with_price and can_price:
         args["price_min"] = _arg(int, f"{price}: от, в AZN")
         args["price_max"] = _arg(int, f"{price}: до, в AZN")
@@ -205,6 +215,8 @@ def make_sell_tool(spec: dict, name: str) -> StructuredTool:
         "city": _arg(City, CITY_HINT),
         "description": _arg(str),
     }
+    if spec.get("location"):
+        args |= _location_args() | {"landmark": _arg(str, "Ориентир: только если продавец назвал")}
     for f in spec["fields"]:
         args[f["key"]] = _arg(_type(f), _hint(f))
     fields = spec["fields"]
@@ -220,6 +232,11 @@ def make_sell_tool(spec: dict, name: str) -> StructuredTool:
         attrs = _collect_active_attrs(fields, given)
         data = {k: v for k, v in given.items() if k not in field_keys} | attrs
         pt = _normalize_pricing(data, price_types)
+        if data.get("metro") or data.get("settlement"):
+            data.setdefault("city", BAKU)  # метро и посёлки есть только в Баку
+            if data["city"] != BAKU:
+                data.pop("metro", None)
+                data.pop("settlement", None)
 
         missing = [f["key"] for f in fields if f.get("required") and is_active(f, attrs) and f["key"] not in data]
         if "city" not in data:

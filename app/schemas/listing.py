@@ -9,6 +9,7 @@ from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field,
 
 from app.core.cities import normalize_city
 from app.core.config import settings
+from app.core.locations import normalize_metro, normalize_settlement
 
 PHOTO_URL_RE = re.compile(rf"^{re.escape(settings.media_url)}/photos/[0-9a-f]{{32}}\.(jpg|png|webp)$")
 
@@ -26,6 +27,13 @@ def check_photo_urls(urls: list[str] | None) -> list[str] | None:
     return urls
 
 City = Annotated[str, AfterValidator(normalize_city)]  # список в app/core/cities.py
+# пустая строка значит «не указано» (в правке: убрать)
+Metro = Annotated[str | None, AfterValidator(lambda v: normalize_metro(v) if v and v.strip() else None)]
+Settlement = Annotated[str | None, AfterValidator(lambda v: normalize_settlement(v) if v and v.strip() else None)]
+Landmark = Annotated[str | None, Field(max_length=100), AfterValidator(lambda v: (v or "").strip() or None)]
+# границы Азербайджана с запасом
+Lat = Annotated[float | None, Field(ge=38.3, le=42.0)]
+Lon = Annotated[float | None, Field(ge=44.7, le=51.0)]
 ListingStatus = Literal["active", "sold", "hidden"]
 Currency = Literal["AZN", "USD", "EUR"]
 PriceType = Literal["fixed", "negotiable", "none"]  # fixed: цена указана; negotiable: «договорная»; none: цена не применяется
@@ -45,6 +53,11 @@ class ListingCreate(BaseModel):
     price_type: PriceType = "fixed"
     currency: Currency = "AZN"
     city: City
+    metro: Metro = None
+    settlement: Settlement = None
+    landmark: Landmark = None
+    lat: Lat = None
+    lon: Lon = None
     attrs: dict = Field(default_factory=dict)         # поля категории (марка, год...)
     photos: list[str] = Field(default_factory=list, max_length=10)
 
@@ -68,6 +81,11 @@ class ListingUpdate(BaseModel):
     price_type: PriceType | None = None
     currency: Currency | None = None
     city: City | None = None
+    metro: Metro = None
+    settlement: Settlement = None
+    landmark: Landmark = None
+    lat: Lat = None
+    lon: Lon = None
     status: ListingStatus | None = None
     attrs: dict | None = None
     photos: list[str] | None = Field(default=None, max_length=10)
@@ -93,6 +111,11 @@ class ListingOut(BaseModel):
     price_type: str = "fixed"
     currency: str
     city: str
+    metro: str | None = None
+    settlement: str | None = None
+    landmark: str | None = None
+    lat: float | None = None
+    lon: float | None = None
     status: str
     attrs: dict
     photos: list[str] = Field(default_factory=list)

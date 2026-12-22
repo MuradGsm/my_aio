@@ -51,6 +51,13 @@ const priceShown = (cat, data) => {
   return data.price ? `${App.money(data.price)} ${data.currency || 'AZN'}` : '';
 };
 
+// метро и посёлок только для Баку; пустая строка убирает значение при правке
+function locationBody(cat, data) {
+  if (!cat.location) return {};
+  const baku = data.city === 'Баку';
+  return { metro: (baku && data.metro) || '', settlement: (baku && data.settlement) || '', landmark: data.landmark || '' };
+}
+
 /* ---------- карточка в чате ---------- */
 App.draftHTML = (d) => {
   const cat = App.cat(d.category);
@@ -67,6 +74,8 @@ App.draftHTML = (d) => {
   const p = priceShown(cat, d.data);
   if (p !== null) rows += kv(priceLabel(cat), p);
   rows += kv(t('Город'), d.data.city ? App.cityT(d.data.city) : '');
+  for (const [k, name] of App.LOC) if (d.data[k]) rows += kv(t(name), App.placeT(k, d.data[k]));
+  if (d.data.landmark) rows += kv(t('Ориентир'), d.data.landmark);
   if (d.data.description) rows += kv(t('Описание'), d.data.description);
   const n = (d.data.photos || []).length;
   rows += `<div class="kv"><span>${esc(t('Фото'))}</span><b class="${n ? '' : 'miss'}">${esc(n ? String(n) : t('Добавьте кнопкой скрепки'))}</b></div>`;
@@ -91,7 +100,7 @@ ACT.publish = async (el) => {
   }
   const body = {
     category: d.category, description: d.data.description || '', currency: d.data.currency || 'AZN',
-    city: d.data.city, attrs, photos: d.data.photos || [], price_type: kind,
+    city: d.data.city, ...locationBody(cat, d.data), attrs, photos: d.data.photos || [], price_type: kind,
     ...(kind === 'fixed' && { price: Number(d.data.price) }),
   };
   d.busy = true; d.error = '';
@@ -145,10 +154,11 @@ function formHTML(d) {
     ${kinds.length > 1 ? `<label class="fld wide"><span>${esc(t('Тип цены'))}</span><select data-sf="price_type" data-ctrl-price>${kinds.map((k) => `<option value="${k}" ${kind === k ? 'selected' : ''}>${esc(kindName[k])}</option>`).join('')}</select></label>` : ''}
     ${kind === 'fixed' ? `<label class="fld"><span>${esc(t('Цена'))}<span class="req" aria-hidden="true">*</span></span><input type="number" inputmode="decimal" min="0" step="any" data-sf="price" value="${esc(data.price ?? '')}"></label>
     <label class="fld"><span>${esc(t('Валюта'))}</span><select data-sf="currency">${['AZN', 'USD', 'EUR'].map((c) => `<option ${(data.currency || 'AZN') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>` : ''}</div>`;
-  const cities = `<label class="fld"><span>${esc(t('Город'))}<span class="req" aria-hidden="true">*</span></span><select data-sf="city" required><option value="">${esc(t('Не выбрано'))}</option>${S.cities.map((c) => `<option value="${esc(c.ru)}" ${data.city === c.ru ? 'selected' : ''}>${esc(App.cityT(c.ru))}</option>`).join('')}</select></label>`;
+  const cities = `<label class="fld"><span>${esc(t('Город'))}<span class="req" aria-hidden="true">*</span></span><select data-sf="city" required${cat.location ? ' data-ctrl' : ''}><option value="">${esc(t('Не выбрано'))}</option>${S.cities.map((c) => `<option value="${esc(c.ru)}" ${data.city === c.ru ? 'selected' : ''}>${esc(App.cityT(c.ru))}</option>`).join('')}</select></label>`;
+  const places = !cat.location ? '' : `${data.city === 'Баку' ? App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-sf="${k}">${App.placeOptions(k, data[k], 'Не выбрано')}</select></label>`).join('') : ''}<label class="fld wide"><span>${esc(t('Ориентир'))}</span><input type="text" data-sf="landmark" maxlength="100" value="${esc(data.landmark || '')}"></label>`;
   const photos = (data.photos || []).map((u, i) => `<div><img src="${esc(u)}" alt="${esc(t('Фото {n}', { n: i + 1 }))}"><button type="button" class="x" data-a="sprm" data-i="${i}" aria-label="${esc(t('Убрать фото'))}">${ic('x', 12)}</button></div>`).join('');
   return `<form class="sellform" id="sform" data-form="ssave" novalidate>${body}${price}
-    <div class="sec-h">${esc(t('Общее'))}</div><div class="fgrid">${cities}</div>
+    <div class="sec-h">${esc(t('Общее'))}</div><div class="fgrid">${cities}${places}</div>
     <label class="fld"><span>${esc(t('Описание'))}</span><textarea data-sf="description" maxlength="2000" rows="4">${esc(data.description || '')}</textarea></label>
     <div class="fld"><span>${esc(t('Фото'))}</span><div class="pthumbs">${photos}${(data.photos || []).length < 10 ? `<button type="button" class="add" data-a="sadd" aria-label="${esc(t('Прикрепить фото'))}">${ic('plus', 20)}</button>` : ''}</div>
     <input type="file" id="sfile" accept="image/jpeg,image/png,image/webp" multiple hidden></div>
@@ -180,7 +190,7 @@ ACT.sdone = () => App.closeCv();
 // правка опубликованного объявления: данные те же, что у черновика, уходят PATCH-ом
 App.editDraft = (l) => {
   const key = `e${l.id}`;
-  const data = { ...l.attrs, price_type: l.price_type, currency: l.currency, city: l.city, description: l.description || '', photos: [...(l.photos || [])] };
+  const data = { ...l.attrs, price_type: l.price_type, currency: l.currency, city: l.city, metro: l.metro || '', settlement: l.settlement || '', landmark: l.landmark || '', description: l.description || '', photos: [...(l.photos || [])] };
   if (l.price != null) data.price = Number(l.price);
   S.drafts[key] = { id: key, category: l.category, data, orig: { ...l.attrs }, state: 'edit', listingId: l.id, error: '', busy: false, removed: new Set() };
   App.go('sell', { id: key }, true);
@@ -196,7 +206,7 @@ async function saveEdit(d) {
     if (App.active(f, d.data) && v != null && v !== '' && !(Array.isArray(v) && !v.length)) attrs[f.key] = v;
     else if (f.key in d.orig) attrs[f.key] = f.type === 'multi' || f.type === 'list' ? [] : ''; // пустое значение убирает поле
   }
-  const body = { attrs, description: d.data.description || '', city: d.data.city, currency: d.data.currency || 'AZN', photos: d.data.photos || [], price_type: kind, ...(kind === 'fixed' && { price: Number(d.data.price) }) };
+  const body = { attrs, description: d.data.description || '', city: d.data.city, ...locationBody(cat, d.data), currency: d.data.currency || 'AZN', photos: d.data.photos || [], price_type: kind, ...(kind === 'fixed' && { price: Number(d.data.price) }) };
   btn.disabled = true;
   err.textContent = '';
   try {

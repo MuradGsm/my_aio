@@ -6,7 +6,7 @@ const App = (window.App = { ACT: {}, views: {} });
 /* ---------- состояние ---------- */
 const S = (App.state = {
   token: null, user: null,
-  cats: {}, order: [], cities: [],
+  cats: {}, order: [], cities: [], places: { metro: [], settlement: [] },
   favs: new Set(),
   msgs: [], sid: null, drafts: {}, draftId: null, nid: 0,
   att: [], busy: false, resume: false,
@@ -118,6 +118,13 @@ App.cityT = (c) => {
   const x = S.cities.find((y) => y.ru === c);
   return x ? x.az : c;
 };
+// метро и посёлок: название на языке интерфейса и выпадающий список
+App.LOC = [['metro', 'Метро'], ['settlement', 'Посёлок']];
+App.placeT = (kind, v) => {
+  const x = lang === 'az' && S.places[kind].find((y) => y.ru === v);
+  return x ? x.az : v;
+};
+App.placeOptions = (kind, cur, empty) => `<option value="">${App.esc(App.t(empty))}</option>${S.places[kind].map((p) => `<option value="${App.esc(p.ru)}" ${cur === p.ru ? 'selected' : ''}>${App.esc(App.placeT(kind, p.ru))}</option>`).join('')}`;
 // условное поле (show_if) действует, только если управляющее поле имеет нужное значение
 App.active = (f, data) => Object.entries(f.show_if || {}).every(([k, allowed]) => allowed.includes(data[k]));
 App.attrText = (f, v) => {
