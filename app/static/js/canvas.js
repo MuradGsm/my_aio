@@ -36,10 +36,13 @@ ACT.back = () => {
   const p = cv.stack.pop();
   if (p) { cv.view = p.view; cv.data = p.data; App.renderCv(false, p.scroll); }
 };
+// адрес и заголовок вкладки соответствуют открытому объявлению
 function syncHash() {
-  const want = cv.open && cv.view === 'detail' ? `#/listing/${cv.data.id}` : '';
-  if (want && location.hash !== want) history.replaceState(null, '', want);
-  else if (!want && location.hash.startsWith('#/listing/')) history.replaceState(null, '', location.pathname + location.search);
+  const open = cv.open && cv.view === 'detail';
+  const want = open ? `/listing/${cv.data.id}` : '';
+  if (want && location.pathname !== want) history.replaceState(null, '', want);
+  else if (!want && location.pathname.startsWith('/listing/')) history.replaceState(null, '', '/');
+  document.title = open && cv.data.item ? `${cv.data.item.title} | aio.az` : 'aio.az';
 }
 
 /* ---------- избранное ---------- */
