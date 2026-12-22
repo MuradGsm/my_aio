@@ -58,7 +58,14 @@ def ordering(sort: str):
     if sort == "newest":
         return Listing.created_at.desc()
     key, _, direction = sort.rpartition("_")
-    col = price_azn() if key == "price" else number(key)
+    if key == "unit_price":  # за м², у участка (площади нет) за сотку; посуточные не участвуют
+        size = func.coalesce(number("area"), number("sot"))
+        col = case(
+            (Listing.attrs["deal"].astext == "Посуточно", None),
+            else_=price_azn() / func.nullif(size, 0),
+        )
+    else:
+        col = price_azn() if key == "price" else number(key)
     return (col.desc() if direction == "desc" else col.asc()).nulls_last()
 
 

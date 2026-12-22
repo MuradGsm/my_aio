@@ -160,7 +160,7 @@ App.metaText = (l) => {
   if (!S.cats[l.category]) return '';
   const parts = {
     cars: [a.engine ? `${a.engine} ${t('л')}` : '', v('gb'), a.km != null ? t('{n} км', { n: App.money(a.km) }) : ''],
-    realty: [v('deal'), a.floor != null && a.floors_total ? `${a.floor}/${a.floors_total}` : '', v('repair')],
+    realty: [v('deal'), v('repair')],
     goods: [v('condition'), a.brand],
     services: [v('service_type'), v('provider_type')],
     jobs: [a.company, v('job_category'), v('employment')],
@@ -169,6 +169,24 @@ App.metaText = (l) => {
     places: [v('place_type'), a.stars ? '★'.repeat(a.stars) : '', a.season ? v('season') : ''],
   }[l.category] || [];
   return parts.filter(Boolean).join(' · ');
+};
+// цена за м² (у участка за сотку) в валюте объявления; посуточную за метр не считаем
+App.unitPrice = (l) => {
+  const a = l.attrs || {}, size = a.area || a.sot;
+  if (l.category !== 'realty' || l.price == null || !size || a.deal === 'Посуточно') return '';
+  return `${App.money(Math.round(l.price / size))} ${l.currency || 'AZN'}/${a.area ? t('м²') : t('сот.')}`;
+};
+// метки на карточке каталога
+App.badges = (l) => {
+  if (l.category !== 'realty') return [];
+  const a = l.attrs || {};
+  return [
+    App.unitPrice(l),
+    l.metro ? `${t('м.')} ${App.placeT('metro', l.metro)}` : '',
+    a.floor != null ? `${t('этаж')} ${a.floor}${a.floors_total ? `/${a.floors_total}` : ''}` : '',
+    a.documents === 'Купчая (выписка)' ? t('Купчая') : '',
+    a.mortgage === true ? t('Ипотека') : '',
+  ].filter(Boolean);
 };
 // фото по ссылкам с нашего сервера, чужие не подставляем
 App.photoOf = (l) => ((l.photos || []).find((u) => typeof u === 'string' && u.startsWith('/media/'))) || null;

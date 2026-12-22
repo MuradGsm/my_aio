@@ -4,6 +4,7 @@ from sqlalchemy import select
 from app.api.deps import DbDep
 from app.categories import CATEGORIES
 from app.models import Category
+from app.services.listing_service import has_unit_price
 
 router = APIRouter(prefix="/categories", tags=["categories"])
 
@@ -17,6 +18,7 @@ def _out(c: Category) -> dict:
         "slug": c.slug, "title": c.title, "title_az": spec.get("title_az") or c.title,
         "fields": c.fields, "price_types": price_types,
         "location": bool(spec.get("location")),
+        "unit_price": has_unit_price(c.slug),
         "price_label": {"ru": price_ui[0], "az": price_ui[1]} if price_ui else None,
     }
 

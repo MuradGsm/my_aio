@@ -148,6 +148,8 @@ def _filter_args(spec: dict, with_price: bool = True, with_sort: bool = True) ->
         args["price_min"] = _arg(int, f"{price}: от, в AZN")
         args["price_max"] = _arg(int, f"{price}: до, в AZN")
     sorts = ["newest"] + (["price_asc", "price_desc"] if can_price else [])
+    if AGENT_HINTS[spec["slug"]]["price_rules"].get("per_unit_default"):
+        sorts += ["unit_price_asc", "unit_price_desc"]  # дешевле/дороже за м²
     for f in spec["fields"]:
         if f.get("no_filter") or f["type"] in ("url", "list"):
             continue

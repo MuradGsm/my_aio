@@ -83,9 +83,13 @@ ACT.favs = () => { App.go('results', newResults('all', {}, 'favs'), true); if (A
 
 /* ---------- карточки ---------- */
 const media = (l, size) => { const p = App.photoOf(l); return p ? `<img src="${esc(p)}" alt="" loading="lazy">` : ic(App.catIcon(l.category), size); };
+const badges = (l) => {
+  const list = App.badges(l);
+  return list.length ? `<span class="c-tags">${list.map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</span>` : '';
+};
 const card = (l) => {
   const price = App.priceText(l), meta = [App.cityT(l.city), App.metaText(l)].filter(Boolean).join(' · ');
-  return `<div class="card" role="button" tabindex="0" data-a="open" data-id="${l.id}"><div class="media">${media(l, 30)}${favBtn(l)}</div><div class="c-body">${price ? `<span class="c-price">${esc(price)}</span>` : ''}<span class="c-title">${esc(l.title)}</span><span class="c-meta">${esc(meta)}</span></div></div>`;
+  return `<div class="card" role="button" tabindex="0" data-a="open" data-id="${l.id}"><div class="media">${media(l, 30)}${favBtn(l)}</div><div class="c-body">${price ? `<span class="c-price">${esc(price)}</span>` : ''}<span class="c-title">${esc(l.title)}</span><span class="c-meta">${esc(meta)}</span>${badges(l)}</div></div>`;
 };
 const lrow = (l) => {
   const a = l.attrs || {}, f = (k) => App.fieldOf(l.category, k);
@@ -95,7 +99,7 @@ const lrow = (l) => {
   const price = App.priceText(l);
   return `<div class="lrow" role="button" tabindex="0" data-a="open" data-id="${l.id}"><b>${esc(l.title)}</b>${price ? `<span class="price">${esc(price)}</span>` : ''}<small>${esc(sub)}</small><div class="tags">${tags.filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</div></div>`;
 };
-App.rowHTML = (l) => `<button class="row" data-a="open" data-id="${l.id}"><span class="tile">${media(l, 20)}</span><span class="row-t"><b>${esc(l.title)}</b><small>${esc([App.cityT(l.city), App.metaText(l)].filter(Boolean).join(' · '))}</small></span><span class="row-p">${esc(App.priceText(l))}</span></button>`;
+App.rowHTML = (l) => `<button class="row" data-a="open" data-id="${l.id}"><span class="tile">${media(l, 20)}</span><span class="row-t"><b>${esc(l.title)}</b><small>${esc([App.cityT(l.city), ...App.badges(l).slice(0, 2), App.metaText(l)].filter(Boolean).join(' · '))}</small></span><span class="row-p">${esc(App.priceText(l))}</span></button>`;
 
 /* ---------- каталог ---------- */
 function newResults(category, flat = {}, kind = 'catalog') {
@@ -185,6 +189,7 @@ function filterCount(d) {
 function sortOptions(d) {
   const o = [['newest', t('сначала новые')]];
   if (App.priceTypes(d.category).includes('fixed')) o.push(['price_asc', t('сначала дешёвые')], ['price_desc', t('сначала дорогие')]);
+  if (App.cat(d.category) && App.cat(d.category).unit_price) o.push(['unit_price_asc', t('за м²: дешевле')], ['unit_price_desc', t('за м²: дороже')]);
   for (const f of App.fieldsOf(d.category)) if (f.sortable) o.push([`${f.key}_asc`, `${App.labelF(f)} ↑`], [`${f.key}_desc`, `${App.labelF(f)} ↓`]);
   return o;
 }
@@ -288,6 +293,7 @@ function specsHTML(l) {
     const v = App.attrText(f, a[f.key]);
     if (v !== '') rows.push([App.labelF(f), v]);
   }
+  if (App.unitPrice(l)) rows.push([t('Цена за единицу площади'), App.unitPrice(l)]);
   for (const [k, name] of App.LOC) if (l[k]) rows.push([t(name), App.placeT(k, l[k])]);
   if (l.landmark) rows.push([t('Ориентир'), l.landmark]);
   rows.push([t('Размещено'), fmtDate(l.created_at)]);
