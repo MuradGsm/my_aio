@@ -6,3 +6,12 @@ psycopg[binary]
 redis
 pydantic-settings
 pgvector
+openai
+httpx
+python-dotenv
+langchain-core
+langchain-openai
+langgraph
+pillow
+python-multipart
+email-validator

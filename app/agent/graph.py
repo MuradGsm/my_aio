@@ -254,8 +254,43 @@ def _safe_hint(vision_hint: str) -> str:
     )
 
 
+AZ_RE = re.compile(r"[əğışçöü]|\b(salam|kiray\w*|icar\w*|menzil|ev|masin|ucuz|axtar\w*|baki|otaq\w*)\b", re.I)
+PRICE_RE = re.compile(r"сколько стоит|дорого ли|какую цену|neçəyə|bahadır", re.I)
+
+
+def _reply_lang(messages, ui_lang: str) -> str:
+    """Язык по последнему сообщению пользователя, где он понятен; иначе язык интерфейса."""
+    for m in reversed(messages):
+        if isinstance(m, HumanMessage):
+            if AZ_RE.search(m.text):
+                return "az"
+            if re.search(r"[а-яё]", m.text, re.I):
+                return "ru"
+    return ui_lang
+
+
+REPLY_HINT = {
+    "ru": "\nОтвечай ТОЛЬКО на русском.",
+    "az": "\nCavabı YALNIZ Azərbaycan dilində yaz. Отвечай только по-азербайджански.",
+}
+SEARCH_RULE = """
+Режим поиска: СНАЧАЛА всегда вызывай инструмент поиска, даже если нет города, района и других условий.
+Передавай все условия из диалога. После результата задай ОДИН короткий вопрос, который сузит поиск."""
+
+
+def _current_filters(messages, category: str | None) -> dict:
+    """Фильтры последнего показанного каталога этой категории."""
+    for m in reversed(messages):
+        art = getattr(m, "artifact", None)
+        if isinstance(art, dict) and art.get("type") == "catalog":
+            return art["filters"] if art["category"] == category else {}
+    return {}
+
+
 def _build_prompt(mode: str | None, category: str | None, lang: str, vision_hint: str | None) -> str:
-    parts = [BASE_PROMPT, LANG_HINT.get(lang, LANG_HINT["ru"])]
+    parts = [BASE_PROMPT, REPLY_HINT.get(lang, REPLY_HINT["ru"])]
+    if mode == "search":
+        parts.append(SEARCH_RULE)
     if vision_hint:
         parts.append(_safe_hint(vision_hint))
     if category in CATEGORIES:
@@ -270,6 +305,13 @@ def _build_prompt(mode: str | None, category: str | None, lang: str, vision_hint
 
 
 def _invoke_agent(mode: str | None, category: str | None, messages):
+    last = messages[-1]
+    if mode == "search" and category in CATEGORIES and isinstance(last, HumanMessage) and not PRICE_RE.search(last.text):
+        try:
+            forced = base_llm.bind_tools(tools_for(mode, category), tool_choice=search_tool_name(category))
+            return forced.invoke(messages)
+        except Exception as e:
+            log.warning("Принудительный поиск не сработал, обычный вызов: %s", _why(e))
     try:
         return llm_for(mode, category).invoke(messages)
     except Exception as e:
@@ -281,10 +323,17 @@ def _invoke_agent(mode: str | None, category: str | None, messages):
 
 
 def agent_node(state: AgentState, config: RunnableConfig) -> dict:
-    lang = (config.get("configurable") or {}).get("lang", "ru")
+    ui_lang = (config.get("configurable") or {}).get("lang", "ru")
+    lang = _reply_lang(state["messages"], ui_lang)
     mode = state.get("mode")
     category = state.get("category")
     prompt = _build_prompt(mode, category, lang, state.get("vision_hint"))
+    filters = _current_filters(state["messages"], category) if mode == "search" else {}
+    if filters:
+        prompt += (
+            f"\nСейчас в каталоге фильтры: {json.dumps(filters, ensure_ascii=False)}. "
+            "Передай их все в инструмент поиска снова; меняй или убирай только то, что изменил пользователь."
+        )
     messages = [SystemMessage(prompt), *state["messages"]]
     try:
         msg = _invoke_agent(mode, category, messages)
