@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     phone_user_per_hour: int = 30
     phone_user_per_day: int = 100
 
+    # карта. Сервер OpenStreetMap без гарантий и не для большой нагрузки: перед запуском можно заменить провайдера
+    map_tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    map_attribution: str = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+
     # восстановление пароля. Без smtp_host ссылка печатается в консоль сервера
     public_url: str = "http://127.0.0.1:8000"
     smtp_host: str = ""

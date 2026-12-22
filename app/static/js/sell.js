@@ -55,7 +55,7 @@ const priceShown = (cat, data) => {
 function locationBody(cat, data) {
   if (!cat.location) return {};
   const baku = data.city === 'Баку';
-  return { metro: (baku && data.metro) || '', settlement: (baku && data.settlement) || '', landmark: data.landmark || '' };
+  return { metro: (baku && data.metro) || '', settlement: (baku && data.settlement) || '', landmark: data.landmark || '', lat: data.lat ?? null, lon: data.lon ?? null };
 }
 
 /* ---------- карточка в чате ---------- */
@@ -76,6 +76,7 @@ App.draftHTML = (d) => {
   rows += kv(t('Город'), d.data.city ? App.cityT(d.data.city) : '');
   for (const [k, name] of App.LOC) if (d.data[k]) rows += kv(t(name), App.placeT(k, d.data[k]));
   if (d.data.landmark) rows += kv(t('Ориентир'), d.data.landmark);
+  if (d.data.lat != null) rows += kv(t('Точка на карте'), t('Да'));
   if (d.data.description) rows += kv(t('Описание'), d.data.description);
   const n = (d.data.photos || []).length;
   rows += `<div class="kv"><span>${esc(t('Фото'))}</span><b class="${n ? '' : 'miss'}">${esc(n ? String(n) : t('Добавьте кнопкой скрепки'))}</b></div>`;
@@ -156,9 +157,12 @@ function formHTML(d) {
     <label class="fld"><span>${esc(t('Валюта'))}</span><select data-sf="currency">${['AZN', 'USD', 'EUR'].map((c) => `<option ${(data.currency || 'AZN') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>` : ''}</div>`;
   const cities = `<label class="fld"><span>${esc(t('Город'))}<span class="req" aria-hidden="true">*</span></span><select data-sf="city" required${cat.location ? ' data-ctrl' : ''}><option value="">${esc(t('Не выбрано'))}</option>${S.cities.map((c) => `<option value="${esc(c.ru)}" ${data.city === c.ru ? 'selected' : ''}>${esc(App.cityT(c.ru))}</option>`).join('')}</select></label>`;
   const places = !cat.location ? '' : `${data.city === 'Баку' ? App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-sf="${k}">${App.placeOptions(k, data[k], 'Не выбрано')}</select></label>`).join('') : ''}<label class="fld wide"><span>${esc(t('Ориентир'))}</span><input type="text" data-sf="landmark" maxlength="100" value="${esc(data.landmark || '')}"></label>`;
+  const mapBox = !cat.location ? '' : `<div class="fld"><span>${esc(t('Точка на карте'))} · ${esc(t('необязательно, увидят все'))}</span><div id="smap" class="map"></div>
+    <button type="button" class="linkbtn" data-a="sunpin" ${data.lat != null ? '' : 'hidden'}>${esc(t('Убрать точку'))}</button></div>`;
   const photos = (data.photos || []).map((u, i) => `<div><img src="${esc(u)}" alt="${esc(t('Фото {n}', { n: i + 1 }))}"><button type="button" class="x" data-a="sprm" data-i="${i}" aria-label="${esc(t('Убрать фото'))}">${ic('x', 12)}</button></div>`).join('');
   return `<form class="sellform" id="sform" data-form="ssave" novalidate>${body}${price}
     <div class="sec-h">${esc(t('Общее'))}</div><div class="fgrid">${cities}${places}</div>
+    ${mapBox}
     <label class="fld"><span>${esc(t('Описание'))}</span><textarea data-sf="description" maxlength="2000" rows="4">${esc(data.description || '')}</textarea></label>
     <div class="fld"><span>${esc(t('Фото'))}</span><div class="pthumbs">${photos}${(data.photos || []).length < 10 ? `<button type="button" class="add" data-a="sadd" aria-label="${esc(t('Прикрепить фото'))}">${ic('plus', 20)}</button>` : ''}</div>
     <input type="file" id="sfile" accept="image/jpeg,image/png,image/webp" multiple hidden></div>
@@ -167,6 +171,15 @@ function formHTML(d) {
 views.sell = {
   title: () => t('Редактирование'),
   html: (c) => (S.drafts[c.id] ? formHTML(S.drafts[c.id]) : ''),
+  mount: (c) => {
+    const d = S.drafts[c.id];
+    if (!d) return;
+    const { lat, lon } = d.data;
+    App.mountMap($('#smap'), lat != null ? { lat, lon } : null, (a, b) => {
+      d.data.lat = a; d.data.lon = b;
+      $('[data-a="sunpin"]').hidden = false;
+    });
+  },
   foot: (c) => (S.drafts[c.id] ? `<button class="btn primary grow" data-a="ssave" data-id="${c.id}">${esc(t('Сохранить'))}</button><button class="btn" data-a="sdone">${esc(t('Отмена'))}</button>` : ''),
 };
 // читаем форму в данные черновика
@@ -190,7 +203,7 @@ ACT.sdone = () => App.closeCv();
 // правка опубликованного объявления: данные те же, что у черновика, уходят PATCH-ом
 App.editDraft = (l) => {
   const key = `e${l.id}`;
-  const data = { ...l.attrs, price_type: l.price_type, currency: l.currency, city: l.city, metro: l.metro || '', settlement: l.settlement || '', landmark: l.landmark || '', description: l.description || '', photos: [...(l.photos || [])] };
+  const data = { ...l.attrs, price_type: l.price_type, currency: l.currency, city: l.city, metro: l.metro || '', settlement: l.settlement || '', landmark: l.landmark || '', ...(l.lat != null && { lat: l.lat, lon: l.lon }), description: l.description || '', photos: [...(l.photos || [])] };
   if (l.price != null) data.price = Number(l.price);
   S.drafts[key] = { id: key, category: l.category, data, orig: { ...l.attrs }, state: 'edit', listingId: l.id, error: '', busy: false, removed: new Set() };
   App.go('sell', { id: key }, true);
@@ -235,6 +248,12 @@ ACT.sprm = (el) => {
   d.data = collect(d);
   const [gone] = d.data.photos.splice(i, 1);
   d.removed.add(gone);
+  App.renderCv(false);
+};
+ACT.sunpin = () => {
+  const d = S.drafts[S.cv.data.id];
+  d.data = collect(d);
+  delete d.data.lat; delete d.data.lon;
   App.renderCv(false);
 };
 ACT.sadd = () => {

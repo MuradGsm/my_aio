@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUserDep, DbDep, ListingServiceDep
 from app.core.cities import cities_for_api
+from app.core.config import settings
 from app.core.locations import locations_for_api
 from app.core.ratelimit import limit_auth, limit_phone
 from app.models.listing import Report
@@ -45,7 +46,7 @@ def list_cities():
 @router.get("/locations")
 def list_locations():
     """Метро и посёлки Баку для форм и фильтров."""
-    return locations_for_api()
+    return locations_for_api() | {"map": {"url": settings.map_tile_url, "attribution": settings.map_attribution}}
 
 
 @router.get("/my", response_model=list[ListingOut])
