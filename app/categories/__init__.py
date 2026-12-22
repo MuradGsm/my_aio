@@ -62,6 +62,7 @@ AGENT_HINTS = {
         "prompt": m.PROMPT,
         "price_label": getattr(m, "PRICE_LABEL", "Цена"),
         "router_hint": getattr(m, "ROUTER_HINT", m.CATEGORY["title"]),
+        "price_rules": getattr(m, "PRICE_RULES", {}),
     }
     for m in MODULES
 }

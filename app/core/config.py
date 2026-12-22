@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     chat_user_per_minute: int = 20
     chat_user_per_day: int = 300
 
+    # лимиты на показ телефонов (против сбора номеров ботами)
+    phone_guest_per_hour: int = 10
+    phone_guest_per_day: int = 30
+    phone_user_per_hour: int = 30
+    phone_user_per_day: int = 100
+
     # восстановление пароля. Без smtp_host ссылка печатается в консоль сервера
     public_url: str = "http://127.0.0.1:8000"
     smtp_host: str = ""

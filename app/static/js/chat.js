@@ -22,6 +22,7 @@ function priceHTML(d) {
     ${verdict}
     <div class="pc-bar" aria-hidden="true"><i class="pc-band" style="${band}"></i><i class="pc-med" style="left:${pos(d.median)}%"></i>${mine}</div>
     <div class="pc-scale"><span>${fmt(lo)}</span><span>${fmt(hi)} ₼</span></div>
+    ${d.unit_median != null ? `<p class="pc-sub">${esc(t('За'))} ${esc(t(d.unit))}: ${fmt(d.unit_median)} ₼ (${fmt(d.unit_p25)} – ${fmt(d.unit_p75)})</p>` : ''}
     <p class="pc-sub">${esc(t('Обычно'))} ${fmt(d.p25)} – ${fmt(d.p75)} ₼ · ${esc(t('объявлений'))}: ${d.n}</p>
     ${rough}
   </div>`;

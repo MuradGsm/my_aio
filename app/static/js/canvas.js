@@ -357,6 +357,7 @@ ACT.phone = async (el) => {
     el.dataset.done = '1';
     try { navigator.clipboard.writeText(phone).then(() => App.toast(t('Номер скопирован')), () => {}); } catch {}
   } catch (e) {
+    App.toast(e.message);
     el.textContent = t('Не получилось. Повторить');
   } finally { el.disabled = false; }
 };
