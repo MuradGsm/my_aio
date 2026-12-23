@@ -161,7 +161,7 @@ def get_listing(listing_id: int, service: ListingServiceDep):
 
 @router.get("/{listing_id}/price-check")
 def check_listing_price(listing_id: int, service: ListingServiceDep, db: DbDep):
-    """Предупреждение покупателю, если цена недвижимости сильно ниже похожих."""
+    """Предупреждение покупателю, если цена недвижимости или машины сильно ниже похожих."""
     listing = service.get(listing_id)
     if listing is None:
         raise HTTPException(404, "Объявление не найдено")

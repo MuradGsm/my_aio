@@ -54,7 +54,7 @@ def overview(db: DbDep):
 
 @router.get("/duplicates")
 def duplicates(db: DbDep, category: str = "realty"):
-    """Похожие пары: why = photo и/или text. Лишнее объявление блокируется через /listings/{id}/block."""
+    """Похожие пары: why = photo, text и/или vin (авто). Лишнее объявление блокируется через /listings/{id}/block."""
     return [
         {"why": p["why"], "listings": [_listing(x) for x in p["listings"]]}
         for p in find_duplicates(db, category)
