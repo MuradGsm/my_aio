@@ -19,7 +19,7 @@ SCOPE_NOTES = {
     "exact": "",
     "any_city": "Взяты объявления по всему Азербайджану: в указанном городе их слишком мало.",
     "broad": (
-        "Сравнение приблизительное: точных совпадений мало, поэтому числовые условия (год, пробег и т.п.) "
+        "Сравнение приблизительное: точных совпадений мало, поэтому часть числовых условий (пробег и т.п.) "
         "и город не учтены. Скажи об этом пользователю."
     ),
 }
@@ -96,14 +96,16 @@ def _artifact(self) -> dict | None:
 PriceEstimate.to_artifact = _artifact
 
 
-def _widen(parsed: list, tolerance: dict) -> list:
-    """Точное значение (min == max) превращает в диапазон: area=60 -> 51..69."""
+def _widen(parsed: list, tolerance: dict, tolerance_abs: dict | None = None) -> list:
+    """Точное значение (min == max) превращает в диапазон.
+    tolerance в долях (area=60 -> 51..69), tolerance_abs в единицах поля (year=2018 -> 2016..2020)."""
     by = {(k, op): v for k, op, v in parsed}
     out = []
     for k, op, v in parsed:
-        pct = tolerance.get(k)
-        if pct and by.get((k, "min")) == by.get((k, "max")):
-            v = round(v * (1 - pct if op == "min" else 1 + pct), 2)
+        pct, step = tolerance.get(k), (tolerance_abs or {}).get(k)
+        if (pct or step) and by.get((k, "min")) == by.get((k, "max")):
+            sign = -1 if op == "min" else 1
+            v = v + sign * step if step else round(v * (1 + sign * pct), 2)
         out.append((k, op, v))
     return out
 
@@ -130,7 +132,7 @@ class PriceService:
         missing = [f["label"] for f in cat.fields if f["key"] in rules.get("required", []) and f["key"] not in given]
         if missing:
             return PriceEstimate(category=category, missing=missing)
-        parsed = _widen(parsed, rules.get("tolerance", {}))
+        parsed = _widen(parsed, rules.get("tolerance", {}), rules.get("tolerance_abs"))
         per, unit = rules.get("per_unit", {}).get(given.get("prop_type"), rules.get("per_unit_default", (None, None)))
         if given.get("deal") == "Посуточно":  # посуточную аренду за метр не считают
             per = unit = None
@@ -138,7 +140,7 @@ class PriceService:
         key = cache.search_key({"price_est": category, "city": city, "q": q, "filters": parsed})
         stats = cache.get_json(key) if key else None
         if stats is None:
-            stats = self._compute(cat.id, city, q, parsed, strict=rules.get("strict", False))
+            stats = self._compute(cat.id, city, q, parsed, strict=rules.get("strict", False), keep=rules.get("keep", ()))
             if per and stats["scope"] != "none":
                 row = self.repo.price_stats(category_id=cat.id, city=city, filters=parsed, q=q, per=per)
                 if row["n"] >= MIN_SAMPLE:
@@ -154,12 +156,13 @@ class PriceService:
             est.verdict = "below" if est.diff_pct < -NEAR_PCT else "above" if est.diff_pct > NEAR_PCT else "near"
         return est
 
-    def _compute(self, category_id: int, city: str | None, q: str | None, parsed: list, strict: bool = False) -> dict:
-        """Сначала точные условия, потом шире: без города, потом без числовых диапазонов."""
+    def _compute(self, category_id: int, city: str | None, q: str | None, parsed: list, strict: bool = False,
+                 keep: tuple = ()) -> dict:
+        """Сначала точные условия, потом шире: без города, потом без числовых диапазонов (кроме полей из keep)."""
         attempts = [("exact", city, parsed)]
         if city and not strict:
             attempts.append(("any_city", None, parsed))
-        soft = [p for p in parsed if p[1] in ("text", "contains", "col", "also")]
+        soft = [p for p in parsed if p[1] in ("text", "contains", "col", "also") or p[0] in keep]
         if len(soft) < len(parsed) and not strict:
             attempts.append(("broad", None, soft))
 
