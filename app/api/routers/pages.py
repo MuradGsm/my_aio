@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from app.api.deps import DbDep, ListingServiceDep
 from app.core.config import settings
@@ -60,6 +60,7 @@ def listing_page(listing_id: int, service: ListingServiceDep):
     images = [_url(u) for u in item.photos or []]
 
     head = [
+        *(['<meta name="robots" content="noindex">'] if item.expired else []),
         f'<meta name="description" content="{escape(text)}">',
         f'<link rel="canonical" href="{escape(url)}">',
         '<meta property="og:type" content="website">',
@@ -82,6 +83,8 @@ def listing_page(listing_id: int, service: ListingServiceDep):
                 "jobLocation": {"@type": "Place", "address": {
                     "@type": "PostalAddress", "addressLocality": item.city, "addressCountry": "AZ"}},
             }
+            if item.expires_at:
+                data["validThrough"] = item.expires_at.date().isoformat()
             if item.price is not None:
                 value = {"@type": "QuantitativeValue", "minValue": float(item.price), "unitText": "MONTH"}
                 if attrs.get("salary_to"):
@@ -108,7 +111,7 @@ def listing_page(listing_id: int, service: ListingServiceDep):
 def sitemap(db: DbDep):
     rows = db.execute(
         select(Listing.id, Listing.updated_at)
-        .where(Listing.status == "active", or_(Listing.owner_id.is_(None), ~Listing.owner.has(User.is_banned)))
+        .where(Listing.status == "active", or_(Listing.expires_at.is_(None), Listing.expires_at > func.now()), or_(Listing.owner_id.is_(None), ~Listing.owner.has(User.is_banned)))
         .order_by(Listing.id.desc())
         .limit(SITEMAP_LIMIT - 1)
     ).all()

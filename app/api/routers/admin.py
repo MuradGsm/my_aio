@@ -1,5 +1,6 @@
 """Модерация. Все эндпоинты только для админов."""
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
@@ -110,6 +111,30 @@ def ban(user_id: int, db: DbDep):
 @router.post("/users/{user_id}/unban", status_code=204)
 def unban(user_id: int, db: DbDep):
     _set_ban(db, user_id, False)
+
+
+class CompanyData(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+
+
+def _set_company(db, user_id: int, name: str | None) -> None:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "Пользователь не найден")
+    user.verified_company = name
+    db.commit()
+    cache.invalidate_listings()
+
+
+@router.put("/users/{user_id}/company", status_code=204)
+def verify_company(user_id: int, data: CompanyData, db: DbDep):
+    """Отметить, что пользователь действительно представляет компанию. Документы проверяет админ."""
+    _set_company(db, user_id, data.name.strip())
+
+
+@router.delete("/users/{user_id}/company", status_code=204)
+def unverify_company(user_id: int, db: DbDep):
+    _set_company(db, user_id, None)
 
 
 def _commit_complex(db, item: Complex) -> Complex:

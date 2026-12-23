@@ -191,6 +191,7 @@ App.badges = (l) => {
   if (l.category === 'jobs') {
     const f = (k) => App.fieldOf('jobs', k);
     return [
+      l.company_verified ? `✓ ${t('Проверенная компания')}` : '',
       a.urgent === true ? t('Срочно') : '',
       a.experience ? (a.experience === 'Без опыта' ? App.valT(f('experience'), a.experience) : t('Опыт: {v}', { v: App.valT(f('experience'), a.experience) })) : '',
       (a.benefits || []).includes('Официальное оформление') ? App.valT(f('benefits'), 'Официальное оформление') : '',

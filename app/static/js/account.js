@@ -12,18 +12,32 @@ const confirmAsk = (m) => window.confirm(m);
 
 /* ---------- мои объявления ---------- */
 const SOLDABLE = ['cars', 'realty', 'goods'];
-const statusName = (l) => ({ active: t('В продаже'), sold: SOLDABLE.includes(l.category) ? t('Продано') : t('Неактуально'), hidden: t('Скрыто'), blocked: t('Заблокировано модератором') }[l.status] || l.status);
+const statusName = (l) => ({ active: t(SOLDABLE.includes(l.category) ? 'В продаже' : 'Активно'), sold: SOLDABLE.includes(l.category) ? t('Продано') : t('Неактуально'), hidden: t('Скрыто'), blocked: t('Заблокировано модератором') }[l.status] || l.status);
 App.mineRow = (l) => {
   const price = App.priceText(l), cls = l.status === 'active' ? 'ok' : l.status === 'blocked' ? 'warn' : '';
   const b = (a, label, extra = '', s = '') => `<button class="btn sm ${extra}" data-a="${a}" ${s ? `data-s="${s}"` : ''} data-id="${l.id}">${esc(label)}</button>`;
   const btns = l.status === 'blocked' ? '' : l.status === 'active'
     ? b('mstatus', t(SOLDABLE.includes(l.category) ? 'Отметить проданным' : 'Отметить неактуальным'), '', 'sold') + b('mstatus', t('Скрыть'), '', 'hidden')
-    : b('mstatus', t('Вернуть в продажу'), '', 'active');
-  return `<div class="mrow"><div class="mrow-main" role="button" tabindex="0" data-a="open" data-id="${l.id}"><b>${esc(l.title)}</b>${price ? `<span class="price">${esc(price)}</span>` : ''}<small>${esc([App.catTitle(l.category), App.cityT(l.city)].filter(Boolean).join(' · '))}</small><div class="tags"><span class="tag ${cls}">${esc(statusName(l))}</span></div></div>
-    <div class="btns">${b('medit', t('Редактировать'))}${btns}${b('mdel', t('Удалить'), 'danger')}</div></div>`;
+    : b('mstatus', t(SOLDABLE.includes(l.category) ? 'Вернуть в продажу' : 'Опубликовать снова'), '', 'active');
+  const until = l.expires_at ? `<span class="tag ${l.expired ? 'warn' : ''}">${esc(l.expired ? t('Срок истёк') : t('Активно до {d}', { d: new Date(l.expires_at).toLocaleDateString(App.locale()) }))}</span>` : '';
+  const renew = l.expires_at && l.status !== 'blocked' ? b('mrenew', t('Продлить на 30 дней'), l.expired ? 'primary' : '') : '';
+  return `<div class="mrow"><div class="mrow-main" role="button" tabindex="0" data-a="open" data-id="${l.id}"><b>${esc(l.title)}</b>${price ? `<span class="price">${esc(price)}</span>` : ''}<small>${esc([App.catTitle(l.category), App.cityT(l.city)].filter(Boolean).join(' · '))}</small><div class="tags"><span class="tag ${cls}">${esc(statusName(l))}</span>${until}</div></div>
+    <div class="btns">${b('medit', t('Редактировать'))}${renew}${btns}${b('mdel', t('Удалить'), 'danger')}</div></div>`;
 };
 const mineData = () => (cv.open && cv.view === 'results' && cv.data.kind === 'mine' ? cv.data : null);
 ACT.mine = () => { App.openMine(); if (App.isMobile()) App.setSidebar(false); };
+ACT.mrenew = async (el) => {
+  const d = mineData(), l = d && d.items.find((x) => x.id === +el.dataset.id);
+  if (!l) return;
+  el.disabled = true;
+  try {
+    const res = await App.api(`/listings/${l.id}/renew`, { method: 'POST' });
+    if (!res.ok) throw new Error(await App.errText(res, t('Не удалось сохранить.')));
+    Object.assign(l, await res.json());
+    App.toast(t('Объявление продлено'));
+  } catch (e) { App.toast(App.netErr(e)); }
+  if (mineData() === d) App.renderCv(false);
+};
 ACT.mstatus = async (el) => {
   const d = mineData(), l = d && d.items.find((x) => x.id === +el.dataset.id);
   if (!l) return;

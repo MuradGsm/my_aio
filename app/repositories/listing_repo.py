@@ -115,6 +115,7 @@ def _active_where(
 ):
     """Общие условия для списка и подсчёта, чтобы число и выдача не расходились."""
     stmt = stmt.where(Listing.status == "active")
+    stmt = stmt.where(or_(Listing.expires_at.is_(None), Listing.expires_at > func.now()))
     stmt = stmt.where(or_(Listing.owner_id.is_(None), ~Listing.owner.has(User.is_banned)))
     if category_id is not None:
         stmt = stmt.where(Listing.category_id == category_id)

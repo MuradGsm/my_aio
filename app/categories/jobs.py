@@ -83,6 +83,7 @@ apply_az(FIELDS, AZ, GROUP_AZ)
 CATEGORY = {"slug": "jobs", "title": "Работа", "fields": FIELDS, "title_az": "İş", "price_ui": ('Зарплата', 'Maaş'),
             "retired": ("gender", "age_from", "age_to"),
             "location": True,
+            "lifetime_days": 30,  # потом объявление уходит из поиска, пока владелец не продлит
             "wishes": ["студентам", "гибкий график", "ежедневная оплата"],
             # точка и ориентир только у вакансии: в резюме они раскрыли бы, где живёт человек
             "exact_location": {"offer_type": VACANCY}}  # убранные поля: в базе остаются, наружу не отдаются

@@ -68,7 +68,7 @@ class MessageService:
             raise CannotMessage("У этого объявления нет продавца для переписки")
         if listing.owner_id == buyer.id:
             raise CannotMessage("Это ваше объявление")
-        if listing.status != "active":
+        if listing.status != "active" or listing.expired:
             raise CannotMessage("Объявление уже не в продаже")
         self.db.execute(
             insert(Conversation)

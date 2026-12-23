@@ -171,7 +171,7 @@ def check_listing_price(listing_id: int, service: ListingServiceDep, db: DbDep):
 @router.get("/{listing_id}/phone", dependencies=[Depends(limit_phone)])
 def get_listing_phone(listing_id: int, service: ListingServiceDep):
     listing = service.get(listing_id)
-    if listing is None or listing.owner is None or not listing.owner.phone:
+    if listing is None or listing.expired or listing.owner is None or not listing.owner.phone:
         raise HTTPException(404, "Номер не указан")
     return {"phone": listing.owner.phone}
 
@@ -221,6 +221,21 @@ def update_listing(
         raise HTTPException(403, "Объявление заблокировано модератором")
     except ForeignPhoto as e:
         raise HTTPException(422, str(e))
+    except InvalidAttrs as e:
+        raise HTTPException(422, e.errors)
+
+
+@router.post("/{listing_id}/renew", response_model=ListingOut)
+def renew_listing(listing_id: int, service: ListingServiceDep, current_user: CurrentUserDep):
+    """Продлевает объявление на полный срок от сегодняшнего дня."""
+    try:
+        return service.renew(listing_id, current_user.id)
+    except ListingNotFound:
+        raise HTTPException(404, "Объявление не найдено")
+    except NotListingOwner:
+        raise HTTPException(403, "Нет прав на изменение этого объявления")
+    except ListingBlocked:
+        raise HTTPException(403, "Объявление заблокировано модератором")
     except InvalidAttrs as e:
         raise HTTPException(422, e.errors)
 
