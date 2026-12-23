@@ -419,6 +419,11 @@ class ListingService:
 
         if data.description is not None:
             listing.description = data.description
+        new_currency = data.currency or listing.currency
+        if listing.price is not None and (price != listing.price or new_currency != listing.currency):
+            old = {"price": float(listing.price), "currency": listing.currency,
+                   "until": datetime.now(timezone.utc).date().isoformat()}
+            listing.price_history = [*(listing.price_history or []), old][-10:]
         listing.price, listing.price_type = price, price_type
         if data.currency is not None:
             listing.currency = data.currency

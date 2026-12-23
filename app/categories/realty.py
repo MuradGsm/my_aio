@@ -96,6 +96,7 @@ GROUP_AZ = {
 apply_az(FIELDS, AZ, GROUP_AZ)
 
 CATEGORY = {"slug": "realty", "title": "Недвижимость", "fields": FIELDS, "title_az": "Daşınmaz əmlak", "price_ui": ('Цена', 'Qiymət'),
+            "lifetime_days": 30,
             "location": True,  # метро, посёлок, ориентир
             "complexes": True,  # жилой комплекс
             "wishes": ["тихо", "для семьи", "школа", "детский сад", "парк", "море", "парковка"]}  # пожелания покупателя
