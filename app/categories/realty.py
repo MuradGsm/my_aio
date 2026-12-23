@@ -60,7 +60,7 @@ FIELDS = [
     field("negotiable", "Торг", "bool", DEAL),
     field("urgent", "Срочно", "bool", DEAL),
 
-    field("seller_type", "Продавец", "enum", SELLER, values=["Собственник", "Маклер", "Агентство", "Застройщик"]),
+    field("seller_type", "Продавец", "enum", SELLER, values=["Собственник", "Маклер", "Агентство", "Застройщик"]),  # со слов продавца
 ]
 
 AZ = {
