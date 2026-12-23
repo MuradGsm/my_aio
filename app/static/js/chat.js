@@ -49,7 +49,7 @@ function msgHTML(m, i) {
   }
   const typing = m.typing && !m.text ? '<div class="typing" aria-label="…"><i></i><i></i><i></i></div>' : '';
   const status = m.typing && !m.text && m.status ? `<p class="hint">${esc(m.status)}</p>` : '';
-  return `<div class="msg ai" id="m${i}"><span class="mark">a</span><div class="ai-body">${typing}${status}<p ${m.isErr ? 'class="err-note"' : ''}>${esc(m.text)}</p>${(m.blocks || []).map((b, bi) => blockHTML(b, i, bi)).join('')}</div></div>`;
+  return `<div class="msg ai" id="m${i}"><img class="logo" src="/static/img/logo.svg" alt="" width="28" height="28"><div class="ai-body">${typing}${status}<p ${m.isErr ? 'class="err-note"' : ''}>${esc(m.text)}</p>${(m.blocks || []).map((b, bi) => blockHTML(b, i, bi)).join('')}</div></div>`;
 }
 const nearBottom = (th) => th.scrollHeight - th.scrollTop - th.clientHeight < 140;
 App.renderMsgs = (forceScroll) => {
