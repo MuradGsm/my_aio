@@ -146,7 +146,10 @@ App.priceText = (l) => {
   if (l.price == null) return a.free ? t('Бесплатно') : '';
   const cur = l.currency || 'AZN';
   const p = `${App.money(l.price)} ${cur}`;
-  if (l.category === 'jobs') return (a.salary_to ? `${App.money(l.price)}–${App.money(a.salary_to)} ${cur}` : p) + t(' /мес');
+  if (l.category === 'jobs') {
+    if (!a.salary_to) return t('от {p}', { p }) + t(' /мес'); // цена в разделе это нижняя граница
+    return (Number(a.salary_to) === Number(l.price) ? p : `${App.money(l.price)}–${App.money(a.salary_to)} ${cur}`) + t(' /мес');
+  }
   if (l.category === 'services') return t('от {p}', { p }) + (UNIT[a.price_unit] ? t(UNIT[a.price_unit]) : '');
   if (l.category === 'realty') return p + (a.deal === 'Аренда' ? t(' /мес') : a.deal === 'Посуточно' ? t(' /сутки') : '');
   if (l.category === 'places') return p + (UNIT[a.price_unit] ? t(UNIT[a.price_unit]) : '');
@@ -185,7 +188,15 @@ App.matchedText = (l) => ((l.matched || []).length ? `${t('Упомянуто')}
 App.badges = (l) => {
   const a = l.attrs || {};
   const metro = l.metro ? `${t('м.')} ${App.placeT('metro', l.metro)}` : '';
-  if (l.category === 'jobs') return [metro || (l.settlement ? App.placeT('settlement', l.settlement) : '')].filter(Boolean);
+  if (l.category === 'jobs') {
+    const f = (k) => App.fieldOf('jobs', k);
+    return [
+      a.urgent === true ? t('Срочно') : '',
+      a.experience ? (a.experience === 'Без опыта' ? App.valT(f('experience'), a.experience) : t('Опыт: {v}', { v: App.valT(f('experience'), a.experience) })) : '',
+      (a.benefits || []).includes('Официальное оформление') ? App.valT(f('benefits'), 'Официальное оформление') : '',
+      metro || (l.settlement ? App.placeT('settlement', l.settlement) : ''),
+    ].filter(Boolean);
+  }
   if (l.category !== 'realty') return [];
   return [
     App.unitPrice(l),
