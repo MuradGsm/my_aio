@@ -443,6 +443,7 @@ class ListingService:
         if expires is None:
             raise InvalidAttrs(["У объявлений этого раздела нет срока"])
         listing.expires_at = expires
+        listing.reminded_at = None
         listing = self.repo.save(listing)
         cache.invalidate_listings()
         return listing

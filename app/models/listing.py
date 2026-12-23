@@ -35,6 +35,7 @@ class Listing(Base):
 
     # None: бессрочно. Срок есть у разделов с lifetime_days (работа)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     @property
     def expired(self) -> bool:

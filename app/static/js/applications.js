@@ -51,7 +51,7 @@ async function loadApps(d) {
   redraw(d);
   const tab = d.tab;
   try {
-    const rows = await send(`/applications/${tab}`);
+    const rows = await send(tab === 'subs' ? '/subscriptions' : `/applications/${tab}`);
     if (tab === d.tab) d.items = rows;
   } catch (e) { d.error = App.netErr(e); d.items = []; }
   redraw(d);
@@ -88,13 +88,26 @@ function row(a, incoming) {
     <div class="tags"><span class="tag ${a.status === 'invited' ? 'ok' : ''}">${esc(t(STATUS[a.status]))}</span>${a.vacancy.open ? '' : `<span class="tag">${esc(t('Вакансия закрыта'))}</span>`}</div></div>
     <div class="btns"><button class="btn sm" data-a="open" data-id="${a.vacancy.id}">${esc(t('Вакансия'))}</button>${btns}</div></div>`;
 }
+function subRow(s) {
+  const p = s.params, f = (k) => App.fieldOf('jobs', k);
+  const parts = [p.q, p.city && App.cityT(p.city), p.job_category && App.valT(f('job_category'), p.job_category), p.price_min && t('от {p}', { p: `${p.price_min} AZN` }),
+    p.experience && App.valT(f('experience'), p.experience), p.metro && App.placeT('metro', p.metro), p.company].filter(Boolean);
+  const more = Object.keys(p).filter((k) => !['q', 'city', 'job_category', 'price_min', 'experience', 'metro', 'company', 'offer_type'].includes(k)).length;
+  if (more) parts.push(t('ещё условий: {n}', { n: more }));
+  return `<div class="mrow"><div><b>${esc(parts.join(' · ') || t('Все вакансии'))}</b></div><div class="btns"><button class="btn sm danger" data-a="aunsub" data-id="${s.id}">${esc(t('Отписаться'))}</button></div></div>`;
+}
+ACT.aunsub = async (el) => {
+  const d = cv.data;
+  try { await send(`/subscriptions/${el.dataset.id}`, { method: 'DELETE' }); d.items = d.items.filter((x) => x.id !== +el.dataset.id); } catch (e) { App.toast(App.netErr(e)); }
+  redraw(d);
+};
 views.apps = {
   title: () => t('Отклики'),
   html(d) {
-    const tabs = [['incoming', 'На мои вакансии'], ['mine', 'Мои отклики']].map(([v, label]) => `<button class="chip ${d.tab === v ? 'on' : ''}" data-a="atab" data-v="${v}">${esc(t(label))}</button>`).join('');
+    const tabs = [['incoming', 'На мои вакансии'], ['mine', 'Мои отклики'], ['subs', 'Подписки']].map(([v, label]) => `<button class="chip ${d.tab === v ? 'on' : ''}" data-a="atab" data-v="${v}">${esc(t(label))}</button>`).join('');
     let body = `<p class="loading">${esc(t('Загружаю…'))}</p>`;
     if (d.error) body = `<div class="err-note">${esc(d.error)}</div>`;
-    else if (d.items) body = d.items.length ? `<div class="mine-list">${d.items.map((a) => row(a, d.tab === 'incoming')).join('')}</div>` : `<p class="empty-note">${esc(t('Откликов пока нет.'))}</p>`;
+    else if (d.items) body = d.items.length ? `<div class="mine-list">${d.items.map((a) => (d.tab === 'subs' ? subRow(a) : row(a, d.tab === 'incoming'))).join('')}</div>` : `<p class="empty-note">${esc(t(d.tab === 'subs' ? 'Подписок пока нет.' : 'Откликов пока нет.'))}</p>`;
     return `<div class="chips">${tabs}</div>${body}`;
   },
 };

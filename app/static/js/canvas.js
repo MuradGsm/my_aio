@@ -144,6 +144,21 @@ async function loadSalary(d) {
   } catch {}
 }
 const salaryHTML = (s) => (s ? `<div class="note">${ic('briefcase', 18)}<span>${esc(t('Типичная зарплата: {m} AZN, чаще от {a} до {b}. По вакансиям: {n}.', { m: App.money(s.median), a: App.money(s.p25), b: App.money(s.p75), n: s.n }))}${s.any_city ? ` ${esc(t('Учтён весь Азербайджан.'))}` : ''}</span></div>` : '');
+// подписка на текущий поиск вакансий
+const subscribeHTML = (d) => (d.category === 'jobs' && !d.kind?.match(/favs|mine/) && d.f.attrs.offer_type === 'Вакансия'
+  ? `<div class="more-wrap"><button class="btn sm" data-a="subscribe">${esc(t('Подписаться на такие вакансии'))}</button></div>` : '');
+ACT.subscribe = async (el) => {
+  if (!S.token) { App.needLogin(); return; }
+  const d = cv.data;
+  const params = Object.fromEntries(new URLSearchParams(query(d, 0)));
+  for (const k of ['category', 'limit', 'sort']) delete params[k];
+  el.disabled = true;
+  try {
+    const res = await App.api('/subscriptions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });
+    if (!res.ok) throw new Error(await App.errText(res, t('Не удалось сохранить.')));
+    App.toast(t('Вы подписаны. Управление в разделе «Отклики».'));
+  } catch (e) { App.toast(App.netErr(e)); el.disabled = false; }
+};
 async function load(d, reset) {
   if (d.loading && !reset) return;
   const mine = ++d.req;
@@ -191,6 +206,7 @@ function listHTML(d) {
     return `${err}<div class="cnt">${esc(t('На карте: {n} из {total}', { n: d.map.points.length, total: d.map.total }))}</div><div id="rmap" class="map map-lg"></div><div class="more-wrap"><button class="btn" data-a="rarea">${esc(t('Искать в этой области'))}</button></div>`;
   }
   if (!d.items.length) {
+    if (subscribeHTML(d)) return `${err}<p class="empty-note">${esc(t('Ничего не найдено. Можно подписаться и получить письмо, когда появится.'))}</p>${subscribeHTML(d)}<div class="more-wrap"><button class="btn sm" data-a="rreset">${esc(t('Сбросить фильтры'))}</button></div>`;
     const reset = d.kind === 'favs' || d.kind === 'mine' ? '' : `<div class="more-wrap"><button class="btn sm" data-a="rreset">${esc(t('Сбросить фильтры'))}</button></div>`;
     return err + `<p class="empty-note">${esc(d.kind === 'favs' ? t('В избранном пока пусто. Нажмите ♡ на карточке объявления.') : d.kind === 'mine' ? t('У вас пока нет объявлений. Опишите в чате, что хотите разместить.') : t('Ничего не найдено. Смягчите условия: например, уберите ограничение по цене или городу.'))}</p>${reset}`;
   }
@@ -206,7 +222,7 @@ function listHTML(d) {
     }).join('');
   } else body = `<div class="grid">${d.items.map(card).join('')}</div>`;
   const more = d.done ? '' : `<div class="more-wrap"><button class="btn" data-a="rmore" ${d.loading ? 'disabled' : ''}>${esc(t(d.loading ? 'Загружаю…' : 'Показать ещё'))}</button></div>`;
-  return `${err}${salaryHTML(d.salary)}<div class="cnt">${esc(t('Показано: {n}', { n: d.items.length }))}</div>${body}${more}`;
+  return `${err}${salaryHTML(d.salary)}${subscribeHTML(d)}<div class="cnt">${esc(t('Показано: {n}', { n: d.items.length }))}</div>${body}${more}`;
 }
 
 // поля, которые показываем в панели фильтров
