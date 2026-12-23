@@ -113,3 +113,17 @@ def test_map_points_hide_removed_fields(client, make_user, make_listing):
         db.commit()
     point = client.get("/listings/points", params={"category": "jobs"}).json()["points"][0]
     assert "gender" not in point["attrs"]
+
+
+def test_company_vacancies_and_vacancy_page(client, make_user, make_listing):
+    h, _ = make_user()
+    first = make_listing(h, category="jobs", title="Курьер", price=700, description="Доставка по городу",
+                         attrs={"offer_type": "Вакансия", "position": "Курьер", "job_category": "Другое",
+                                "employment": "Полный день", "salary_to": 1000, "company": "Test MMC"})
+    job(make_listing, h, "Бухгалтер", 900, company="test mmc")
+    job(make_listing, h, "Чужая", 900, company="Other MMC")
+    assert titles(client, offer_type="Вакансия", company="Test MMC") == {"Курьер", "Бухгалтер"}
+    html = client.get(f"/listing/{first['id']}").text
+    assert '"@type": "JobPosting"' in html and "700–1 000 AZN" in html and '"@type": "Product"' not in html
+    resume = job(make_listing, h, "Резюме", 500, offer="Резюме")
+    assert "ld+json" not in client.get(f"/listing/{resume['id']}").text

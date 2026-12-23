@@ -51,6 +51,9 @@ def listing_page(listing_id: int, service: ListingServiceDep):
         return HTMLResponse(_render("Объявление не найдено | aio.az", '<meta name="robots" content="noindex">'), 404)
 
     price = f"{item.price:,.0f} {item.currency}".replace(",", " ") if item.price is not None else ""
+    attrs = item.attrs if item.category_slug == "jobs" else {}
+    if price and attrs.get("salary_to", 0) > item.price:
+        price = f"{item.price:,.0f}–{attrs['salary_to']:,.0f} {item.currency}".replace(",", " ")
     title = " | ".join(p for p in (_short(item.title, 90), price, item.city, "aio.az") if p)
     text = _short(item.description or f"{item.title}. {item.city}. {price}", 160)
     url = _url(f"/listing/{item.id}")
@@ -69,14 +72,30 @@ def listing_page(listing_id: int, service: ListingServiceDep):
     data = {"@context": "https://schema.org", "@type": "Product", "name": item.title, "description": text, "url": url}
     if images:
         data["image"] = images
-    if item.price is not None:
+    if item.category_slug == "jobs":  # вакансия это не товар; резюме разметку не получают
+        data = None
+        if attrs.get("offer_type") == "Вакансия" and attrs.get("company") and item.description:
+            data = {
+                "@context": "https://schema.org", "@type": "JobPosting", "title": attrs["position"],
+                "description": item.description, "datePosted": item.created_at.date().isoformat(), "url": url,
+                "hiringOrganization": {"@type": "Organization", "name": attrs["company"]},
+                "jobLocation": {"@type": "Place", "address": {
+                    "@type": "PostalAddress", "addressLocality": item.city, "addressCountry": "AZ"}},
+            }
+            if item.price is not None:
+                value = {"@type": "QuantitativeValue", "minValue": float(item.price), "unitText": "MONTH"}
+                if attrs.get("salary_to"):
+                    value["maxValue"] = attrs["salary_to"]
+                data["baseSalary"] = {"@type": "MonetaryAmount", "currency": item.currency, "value": value}
+    elif item.price is not None:
         data["offers"] = {
             "@type": "Offer", "price": str(item.price), "priceCurrency": item.currency,
             "availability": "https://schema.org/SoldOut" if item.status == "sold" else "https://schema.org/InStock",
         }
     # «<» экранируется, иначе текст объявления мог бы закрыть тег script
-    ld = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-    head.append(f'<script type="application/ld+json">{ld}</script>')
+    if data:
+        ld = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+        head.append(f'<script type="application/ld+json">{ld}</script>')
 
     body = (
         f"<noscript><article><h1>{escape(item.title)}</h1><p>{escape(' · '.join(p for p in (price, item.city) if p))}</p>"

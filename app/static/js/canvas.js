@@ -284,7 +284,7 @@ views.results = {
     if (d.kind === 'favs' || d.kind === 'mine') return '<div id="rlist"></div>';
     const n = filterCount(d);
     return `<form class="searchbar" data-form="rsearch" role="search"><input type="search" id="rq" value="${esc(d.f.q)}" placeholder="${esc(t('Поиск по названию и описанию'))}" aria-label="${esc(t('Поиск'))}" maxlength="100"><button class="btn sm fbtn" type="button" data-a="rpanel" aria-expanded="${d.panel}">${ic('sliders', 15)}${esc(n ? t('Фильтры ({n})', { n }) : t('Фильтры'))}</button></form>
-      ${chipsHTML(d)}${d.f.attrs.wishes ? `<div class="chips"><button class="chip on" data-a="rwish" title="${esc(t('Убрать'))}">${esc(t('Пожелания'))}: ${esc(d.f.attrs.wishes.split(',').map(App.wishT).join(', '))} ×</button></div>` : ''}${d.f.attrs.bbox ? `<div class="chips"><button class="chip on" data-a="rnoarea" title="${esc(t('Убрать'))}">${esc(t('Область на карте'))} ×</button></div>` : ''}${viewSwitch(d)}${d.panel ? panelHTML(d) : ''}<div id="rlist"></div>`;
+      ${chipsHTML(d)}${d.f.attrs.wishes ? `<div class="chips"><button class="chip on" data-a="rwish" title="${esc(t('Убрать'))}">${esc(t('Пожелания'))}: ${esc(d.f.attrs.wishes.split(',').map(App.wishT).join(', '))} ×</button></div>` : ''}${d.f.attrs.bbox ? `<div class="chips"><button class="chip on" data-a="rnoarea" title="${esc(t('Убрать'))}">${esc(t('Область на карте'))} ×</button></div>` : ''}${d.category === 'jobs' && d.f.attrs.company ? `<div class="chips"><button class="chip on" data-a="rnocompany" title="${esc(t('Убрать'))}">${esc(t('Компания: {v}', { v: d.f.attrs.company }))} ×</button></div>` : ''}${viewSwitch(d)}${d.panel ? panelHTML(d) : ''}<div id="rlist"></div>`;
   },
   mount(d) { if (d.items == null && !d.loading) load(d, true); else paintList(d); },
 };
@@ -321,6 +321,7 @@ ACT.rchip = (el) => {
   if (!hasMap(d)) { d.view = 'list'; delete d.f.attrs.bbox; }
   reload(d);
 };
+ACT.rnocompany = () => { const d = cv.data; readPanel(d); delete d.f.attrs.company; const el = $('#fpanel [data-f="company"]'); if (el) el.value = ''; reload(d); };
 ACT.rwish = () => { const d = cv.data; readPanel(d); delete d.f.attrs.wishes; reload(d); };
 ACT.rview = (el) => { const d = cv.data; readPanel(d); d.view = el.dataset.v; reload(d); };
 ACT.rarea = () => { const d = cv.data, area = App.mapArea(); if (!area) return; readPanel(d); d.f.attrs.bbox = area; reload(d); };
@@ -340,6 +341,7 @@ function specsHTML(l) {
   const a = l.attrs || {}, rows = [];
   for (const f of App.fieldsOf(l.category)) {
     if (f.type === 'url' || f.type === 'list' || (f.no_filter && f.in_title) || !(f.key in a)) continue;
+    if (f.key === 'salary_to' && l.price != null) continue; // уже в зарплате наверху
     const v = App.attrText(f, a[f.key]);
     if (v !== '') rows.push([App.labelF(f), v]);
   }
@@ -350,9 +352,17 @@ function specsHTML(l) {
   rows.push([t('Размещено'), fmtDate(l.created_at)]);
   return `<dl class="specs">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
+// другие вакансии с тем же названием компании (название не проверено: это шаг «Доверие»)
+const companyOf = (l) => (l.category === 'jobs' && (l.attrs || {}).offer_type === 'Вакансия' && l.attrs.company) || '';
+const companyFilters = (l) => ({ offer_type: 'Вакансия', company: companyOf(l) });
+function companyHTML(l, more) {
+  if (!more || !more.length) return '';
+  return `<div><div class="sec-h">${esc(t('Ещё вакансии: {v}', { v: companyOf(l) }))}</div>${more.slice(0, 3).map(App.rowHTML).join('')}<div class="more-wrap"><button class="btn sm" data-a="company">${esc(t('Все вакансии компании'))}</button></div></div>`;
+}
+ACT.company = () => App.openResults('jobs', companyFilters(cv.data.item));
 const linkLabel = (c) => t(c === 'jobs' ? 'Откликнуться' : c === 'food' ? 'Открыть меню' : 'Открыть сайт');
 const priceWarn = (w) => (w ? `<div class="note warn-note" role="alert">${ic('shield', 18)}<span>${esc(t('Цена на {p}% ниже похожих объявлений. Не переводите предоплату, пока не увидите объект и документы.', { p: w.percent }))}</span></div>` : '');
-function detailHTML(l, warn) {
+function detailHTML(l, warn, more) {
   const a = l.attrs || {}, C = l.category, photos = (l.photos || []).filter((u) => u.startsWith('/media/')), url = safeUrl(a.link);
   const noMedia = !photos.length && (C === 'jobs' || C === 'orgs');
   const main = photos.length ? `<img id="dmain" src="${esc(photos[0])}" alt="${esc(l.title)}">` : ic(App.catIcon(C), 44);
@@ -369,15 +379,16 @@ function detailHTML(l, warn) {
   const name = (l.seller && l.seller.name) || '';
   const seller = name ? `<div class="seller"><span class="avatar">${esc(name.trim()[0].toUpperCase())}</span><div><b>${esc(name)}</b><small>${esc(who)}</small></div></div>` : '';
   const status = l.status && l.status !== 'active' ? `<span class="tag warn">${esc(t(l.status === 'sold' ? 'Продано' : l.status === 'hidden' ? 'Скрыто' : 'Заблокировано модератором'))}</span>` : '';
+  const jobTags = C === 'jobs' ? badges(l) : '';
   return `<div class="d">${noMedia ? '' : `<div class="d-media">${main}</div>${thumbs}`}
-    <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div></div>
-    ${priceWarn(warn)}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
+    <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div>${jobTags}</div>
+    ${priceWarn(warn)}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${companyHTML(l, more)}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
 }
 views.detail = {
   title: (d) => (d.item ? App.catTitle(d.item.category) : ''),
   html(d) {
     if (d.error) return `<p class="empty-note">${esc(d.error)}</p><div class="more-wrap"><button class="btn" data-a="dretry">${esc(t('Повторить'))}</button></div>`;
-    return d.item ? detailHTML(d.item, d.warn) : `<p class="loading">${esc(t('Загружаю объявление…'))}</p>`;
+    return d.item ? detailHTML(d.item, d.warn, d.more) : `<p class="loading">${esc(t('Загружаю объявление…'))}</p>`;
   },
   foot(d) {
     const l = d.item;
@@ -404,6 +415,10 @@ async function loadDetail(d) {
   d.loading = false;
   if (d.item && d.item.category === 'realty') { // не задерживает страницу: предупреждение появится следом
     App.getJSON(`/listings/${d.id}/price-check`).then((c) => { if (c.low) { d.warn = c; if (cv.data === d) App.renderCv(false); } }).catch(() => {});
+  }
+  if (d.item && companyOf(d.item)) {
+    const p = new URLSearchParams({ category: 'jobs', limit: 4, ...companyFilters(d.item) });
+    App.getJSON(`/listings?${p}`).then((rows) => { d.more = rows.filter((x) => x.id !== d.item.id); if (cv.data === d) App.renderCv(false); }).catch(() => {});
   }
   if (cv.data === d) App.renderCv(false);
 }
