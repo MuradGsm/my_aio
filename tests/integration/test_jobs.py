@@ -1,0 +1,74 @@
+from app.core.db import SessionLocal
+from app.models import Listing
+
+
+def job(make_listing, headers, title, price=None, offer="Вакансия", **attrs):
+    over = {"category": "jobs", "title": title, "price": price,
+            "price_type": "fixed" if price else "negotiable",
+            "attrs": {"offer_type": offer, "position": title, "job_category": "Другое",
+                      "employment": "Полный день"} | attrs}
+    return make_listing(headers, **over)
+
+
+def titles(client, **params):
+    r = client.get("/listings", params={"category": "jobs"} | params)
+    assert r.status_code == 200, r.text
+    return {x["title"] for x in r.json()}
+
+
+def test_salary_filter_uses_whole_range(client, make_user, make_listing):
+    h, _ = make_user()
+    job(make_listing, h, "Вилка", 600, salary_to=1000)
+    job(make_listing, h, "Ровно", 700)
+    job(make_listing, h, "Договорная")
+    assert titles(client, price_min=800) == {"Вилка"}
+    assert titles(client, price_min=650) == {"Вилка", "Ровно"}
+    assert titles(client, price_max=650) == {"Вилка"}
+    assert titles(client, price_min=1100) == set()
+    assert client.get("/listings/points", params={"category": "jobs", "price_min": 800}).json()["total"] == 1
+
+
+def test_no_experience_vacancy_suits_everyone_but_resume_does_not(client, make_user, make_listing):
+    h, _ = make_user()
+    job(make_listing, h, "Всем", 500, experience="Без опыта")
+    job(make_listing, h, "Опытным", 900, experience="1–3 года")
+    job(make_listing, h, "Новичок", 500, offer="Резюме", experience="Без опыта")
+    job(make_listing, h, "Мастер", 900, offer="Резюме", experience="1–3 года")
+    assert titles(client, offer_type="Вакансия", experience="1–3 года") == {"Всем", "Опытным"}
+    assert titles(client, offer_type="Вакансия", experience="Без опыта") == {"Всем"}
+    assert titles(client, offer_type="Резюме", experience="1–3 года") == {"Мастер"}
+
+
+def test_old_gender_and_age_are_hidden_and_do_not_block_editing(client, make_user, make_listing):
+    h, _ = make_user()
+    item = job(make_listing, h, "Охранник", 650)
+    with SessionLocal() as db:
+        row = db.get(Listing, item["id"])
+        row.attrs = {**row.attrs, "gender": "Мужской", "age_from": 21, "age_to": 45}
+        db.commit()
+    assert not {"gender", "age_from", "age_to"} & set(client.get(f"/listings/{item['id']}").json()["attrs"])
+    r = client.patch(f"/listings/{item['id']}", json={"attrs": {"salary_to": 800}}, headers=h)
+    assert r.status_code == 200, r.text
+    assert client.get("/listings", params={"category": "jobs", "gender": "Мужской"}).status_code == 422
+
+
+def test_resume_age_from_15(client, make_user, make_listing):
+    h, _ = make_user()
+    body = {"category": "jobs", "city": "Баку", "price_type": "negotiable",
+            "attrs": {"offer_type": "Резюме", "position": "Курьер", "job_category": "Другое",
+                      "employment": "Полный день", "age": 14}}
+    assert client.post("/listings", json=body, headers=h).status_code == 422
+    body["attrs"]["age"] = 15
+    assert client.post("/listings", json=body, headers=h).status_code == 201
+
+
+def test_agent_search_never_mixes_vacancies_and_resumes(make_user, make_listing):
+    from app.agent.tools import TOOLS
+
+    h, _ = make_user()
+    job(make_listing, h, "Вакансия бухгалтера", 900)
+    job(make_listing, h, "Резюме бухгалтера", 900, offer="Резюме")
+    tool = next(t for t in TOOLS if t.name == "search_jobs")
+    msg = tool.invoke({"type": "tool_call", "id": "1", "name": "search_jobs", "args": {}})
+    assert "Найдено объявлений: 1." in msg.content
+    assert msg.artifact["filters"]["offer_type"] == "Вакансия"
