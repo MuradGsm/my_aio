@@ -10,7 +10,7 @@ from ..core import cache
 from ..core.config import settings
 from ..core.locations import BAKU, NORMALIZERS
 from ..core.wishes import matched
-from ..models import Category, Listing
+from ..models import Category, Complex, Listing
 from ..repositories.listing_repo import ListingRepo
 from ..schemas.listing import ListingCreate, ListingOut, ListingUpdate
 from . import embedding_service
@@ -151,6 +151,17 @@ def clean_attrs(fields: list[dict], attrs: dict) -> dict:
     return out
 
 
+def parse_bbox(v) -> tuple[float, float, float, float]:
+    """'40.35,49.80,40.45,49.95' -> область на карте (юг, запад, север, восток)."""
+    try:
+        south, west, north, east = (float(x) for x in str(v).split(","))
+    except ValueError:
+        raise InvalidFilters("bbox: нужно четыре числа: юг,запад,север,восток") from None
+    if not (-90 <= south < north <= 90 and -180 <= west < east <= 180):  # nan тоже не пройдёт
+        raise InvalidFilters("bbox: неверные границы")
+    return south, west, north, east
+
+
 def parse_filters(fields: list[dict], raw: dict) -> list[tuple[str, str, object]]:
     """{'year_min': '2015', 'credit': 'true'} -> [(поле, операция, значение)]."""
     allowed: dict[str, tuple[dict, str]] = {}
@@ -171,6 +182,12 @@ def parse_filters(fields: list[dict], raw: dict) -> list[tuple[str, str, object]
                 out.append((name, "col", NORMALIZERS[name](v)))
             except ValueError as e:
                 raise InvalidFilters(f"{name}: {e}") from None
+            continue
+        if name == "complex":  # жилой комплекс по названию
+            out.append((name, "complex", str(v).strip()))
+            continue
+        if name == "bbox":
+            out.append((name, "bbox", parse_bbox(v)))
             continue
         if name not in allowed:
             raise InvalidFilters(f"Неизвестный фильтр: {name}")
@@ -234,7 +251,7 @@ def resolve_price(listing: Listing, data: ListingUpdate) -> tuple[Decimal | None
     return price, price_type
 
 
-LOCATION_KEYS = ("metro", "settlement", "landmark", "lat", "lon")
+LOCATION_KEYS = ("metro", "settlement", "landmark", "lat", "lon", "complex_id")
 
 
 def check_location(city: str, location: dict) -> None:
@@ -245,6 +262,18 @@ def check_location(city: str, location: dict) -> None:
         errors.append("Укажите обе координаты или ни одной")
     if errors:
         raise InvalidAttrs(errors)
+
+
+def check_complex(db: Session, slug: str, city: str, complex_id: int | None) -> None:
+    if complex_id is None:
+        return
+    if not CATEGORIES.get(slug, {}).get("location"):
+        raise InvalidAttrs(["В этом разделе жилой комплекс не указывается"])
+    item = db.get(Complex, complex_id)
+    if item is None:
+        raise InvalidAttrs(["Такого жилого комплекса нет в справочнике"])
+    if item.city != city:
+        raise InvalidAttrs([f"Комплекс «{item.name}» находится в другом городе: {item.city}"])
 
 
 def has_unit_price(slug: str) -> bool:
@@ -278,6 +307,7 @@ class ListingService:
         check_price_links(cat.fields, attrs, price)
         location = {k: getattr(data, k) for k in LOCATION_KEYS}
         check_location(data.city, location)
+        check_complex(self.repo.db, cat.slug, data.city, data.complex_id)
         title = data.title or build_title(cat.title, cat.fields, attrs)
         listing = Listing(
             category_id=cat.id,
@@ -334,7 +364,11 @@ class ListingService:
         location = {k: getattr(listing, k) for k in LOCATION_KEYS} | sent
         if city != BAKU:  # объявление переехало из Баку: старые метро и посёлок убираем
             location |= {k: None for k in ("metro", "settlement") if k not in sent}
+        old = listing.complex
+        if old is not None and "complex_id" not in sent and old.city != city:  # переехало в другой город
+            location["complex_id"] = None
         check_location(city, location)
+        check_complex(self.repo.db, category.slug, city, location["complex_id"])
         for key, value in location.items():
             setattr(listing, key, value)
 
@@ -397,6 +431,29 @@ class ListingService:
             max_distance=settings.semantic_max_distance,
         )
         return ids or None
+
+    def points(
+        self,
+        category: str | None = None,
+        city: str | None = None,
+        price_min: Decimal | None = None,
+        price_max: Decimal | None = None,
+        filters: dict | None = None,
+        q: str | None = None,
+        limit: int = 500,
+    ) -> dict:
+        """Объявления для карты: те же условия, что у списка. total считает и объявления без точки."""
+        cat = None
+        if category:
+            cat = self.repo.get_category(category)
+            if cat is None:
+                raise CategoryNotFound(category)
+        parsed = parse_filters(cat.fields if cat else [], filters or {})
+        ids = self._relevance(cat, city, price_min, price_max, parsed, q)
+        where = dict(category_id=cat.id if cat else None, city=city, price_min=price_min,
+                     price_max=price_max, filters=parsed, q=None if ids else q, ids=ids)
+        points = self.repo.points(limit, **where)
+        return {"points": points, "total": self.repo.count_active(**where)}
 
     def count(
         self,

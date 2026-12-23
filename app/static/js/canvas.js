@@ -133,9 +133,16 @@ async function load(d, reset) {
   const mine = ++d.req;
   d.loading = true;
   d.error = '';
-  if (reset) { d.items = null; d.done = false; }
+  if (reset) { d.items = null; d.done = false; d.map = null; }
   if (cv.data === d) paintList(d);
   try {
+    if (d.view === 'map') {
+      const data = await App.getJSON(`/listings/points?${query(d, 0)}`, t('Не удалось загрузить каталог.'));
+      if (mine !== d.req) return;
+      d.map = data;
+      d.items = [];
+      return;
+    }
     const offset = reset ? 0 : d.items.length;
     const url = d.kind === 'favs' ? `/favorites?limit=${PAGE}&offset=${offset}` : d.kind === 'mine' ? '/listings/my' : `/listings?${query(d, offset)}`;
     const rows = await App.getJSON(url, t('Не удалось загрузить каталог.'));
@@ -155,10 +162,15 @@ function paintList(d) {
   const box = $('#rlist');
   if (!box) return;
   box.innerHTML = listHTML(d);
+  if (d.view === 'map' && d.map) App.mountResults($('#rmap'), d.map.points, d.f.attrs.bbox);
 }
 function listHTML(d) {
   if (d.items == null) return `<p class="loading">${esc(t('Загружаю объявления…'))}</p>`;
   const err = d.error ? `<div class="err-note">${esc(d.error)} <button class="linkbtn" data-a="rmore">${esc(t('Повторить'))}</button></div>` : '';
+  if (d.view === 'map') {
+    if (!d.map) return err;
+    return `${err}<div class="cnt">${esc(t('На карте: {n} из {total}', { n: d.map.points.length, total: d.map.total }))}</div><div id="rmap" class="map map-lg"></div><div class="more-wrap"><button class="btn" data-a="rarea">${esc(t('Искать в этой области'))}</button></div>`;
+  }
   if (!d.items.length) {
     const reset = d.kind === 'favs' || d.kind === 'mine' ? '' : `<div class="more-wrap"><button class="btn sm" data-a="rreset">${esc(t('Сбросить фильтры'))}</button></div>`;
     return err + `<p class="empty-note">${esc(d.kind === 'favs' ? t('В избранном пока пусто. Нажмите ♡ на карточке объявления.') : d.kind === 'mine' ? t('У вас пока нет объявлений. Опишите в чате, что хотите разместить.') : t('Ничего не найдено. Смягчите условия: например, уберите ограничение по цене или городу.'))}</p>${reset}`;
@@ -224,7 +236,7 @@ function panelHTML(d) {
   const common = `<div class="fgrid"><label class="fld"><span>${esc(t('Город'))}</span><select data-f="city"><option value="">${esc(t('Любой'))}</option>${cities}</select></label>
     <label class="fld"><span>${esc(t('Сортировка'))}</span><select data-f="sort">${sortOptions(d).map(([v, l]) => `<option value="${v}" ${d.f.sort === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     ${hasPrice ? `<div class="fld wide"><span>${esc(pl)}, AZN</span><div class="range"><input type="number" inputmode="decimal" min="0" data-f="price_min" placeholder="${esc(t('от'))}" value="${esc(d.f.price_min)}" aria-label="${esc(pl)}: ${esc(t('от'))}"><input type="number" inputmode="decimal" min="0" data-f="price_max" placeholder="${esc(t('до'))}" value="${esc(d.f.price_max)}" aria-label="${esc(pl)}: ${esc(t('до'))}"></div></div>` : ''}</div>`;
-  const loc = cat && cat.location ? `<div class="fgrid">${App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-f="${k}">${App.placeOptions(k, d.f.attrs[k], 'Любой')}</select></label>`).join('')}</div>` : '';
+  const loc = cat && cat.location ? `<div class="fgrid">${App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-f="${k}">${App.placeOptions(k, d.f.attrs[k], 'Любой')}</select></label>`).join('')}${complexSelect(d)}</div>` : '';
   let groups = '', last = null;
   for (const f of filterFields(d)) {
     const g = App.groupF(f);
@@ -240,13 +252,27 @@ function chipsHTML(d) {
   const cur = d.f.attrs[key] || '';
   return `<div class="chips"><button class="chip ${cur ? '' : 'on'}" data-a="rchip" data-v="">${esc(t('Все'))}</button>${f.values.map((v) => `<button class="chip ${cur === v ? 'on' : ''}" data-a="rchip" data-v="${esc(v)}">${esc(App.valT(f, v))}</button>`).join('')}</div>`;
 }
+// карта есть только там, где у объявлений есть локация
+function viewSwitch(d) {
+  if (!(App.cat(d.category) || {}).location) return '';
+  const b = (v, label) => `<button class="chip ${(d.view || 'list') === v ? 'on' : ''}" data-a="rview" data-v="${v}" aria-pressed="${(d.view || 'list') === v}">${esc(t(label))}</button>`;
+  return `<div class="chips view-switch">${b('list', 'Список')}${b('map', 'Карта')}</div>`;
+}
+function complexSelect(d) {
+  const all = S.places.complexes || [];
+  if (!all.length) return '';
+  const cur = String(d.f.attrs.complex || '').toLowerCase(); // агент мог передать название в другом регистре
+  const opts = all.filter((c) => !d.f.city || c.city === d.f.city || c.name.toLowerCase() === cur)
+    .map((c) => `<option value="${esc(c.name)}" ${c.name.toLowerCase() === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  return `<label class="fld wide"><span>${esc(t('Жилой комплекс'))}</span><select data-f="complex"><option value="">${esc(t('Любой'))}</option>${opts}</select></label>`;
+}
 views.results = {
   title: (d) => (d.kind === 'favs' ? t('Избранное') : d.kind === 'mine' ? t('Мои объявления') : d.category === 'all' ? t('Объявления') : App.catTitle(d.category)),
   html(d) {
     if (d.kind === 'favs' || d.kind === 'mine') return '<div id="rlist"></div>';
     const n = filterCount(d);
     return `<form class="searchbar" data-form="rsearch" role="search"><input type="search" id="rq" value="${esc(d.f.q)}" placeholder="${esc(t('Поиск по названию и описанию'))}" aria-label="${esc(t('Поиск'))}" maxlength="100"><button class="btn sm fbtn" type="button" data-a="rpanel" aria-expanded="${d.panel}">${ic('sliders', 15)}${esc(n ? t('Фильтры ({n})', { n }) : t('Фильтры'))}</button></form>
-      ${chipsHTML(d)}${d.f.attrs.wishes ? `<div class="chips"><button class="chip on" data-a="rwish" title="${esc(t('Убрать'))}">${esc(t('Пожелания'))}: ${esc(d.f.attrs.wishes.split(',').map(App.wishT).join(', '))} ×</button></div>` : ''}${d.panel ? panelHTML(d) : ''}<div id="rlist"></div>`;
+      ${chipsHTML(d)}${d.f.attrs.wishes ? `<div class="chips"><button class="chip on" data-a="rwish" title="${esc(t('Убрать'))}">${esc(t('Пожелания'))}: ${esc(d.f.attrs.wishes.split(',').map(App.wishT).join(', '))} ×</button></div>` : ''}${d.f.attrs.bbox ? `<div class="chips"><button class="chip on" data-a="rnoarea" title="${esc(t('Убрать'))}">${esc(t('Область на карте'))} ×</button></div>` : ''}${viewSwitch(d)}${d.panel ? panelHTML(d) : ''}<div id="rlist"></div>`;
   },
   mount(d) { if (d.items == null && !d.loading) load(d, true); else paintList(d); },
 };
@@ -278,11 +304,14 @@ ACT.rchip = (el) => {
   // поля, которые перестали подходить к выбранному типу, сбрасываем
   const live = new Set(filterFields(d).flatMap((f) => (f.type === 'int' || f.type === 'float' ? [`${f.key}_min`, `${f.key}_max`] : [f.key])));
   for (const [key] of App.LOC) live.add(key);
-  live.add('wishes');
+  for (const key of ['wishes', 'complex', 'bbox']) live.add(key);
   for (const key of Object.keys(d.f.attrs)) if (key !== k && !live.has(key)) delete d.f.attrs[key];
   reload(d);
 };
 ACT.rwish = () => { const d = cv.data; readPanel(d); delete d.f.attrs.wishes; reload(d); };
+ACT.rview = (el) => { const d = cv.data; readPanel(d); d.view = el.dataset.v; reload(d); };
+ACT.rarea = () => { const d = cv.data, area = App.mapArea(); if (!area) return; readPanel(d); d.f.attrs.bbox = area; reload(d); };
+ACT.rnoarea = () => { const d = cv.data; readPanel(d); delete d.f.attrs.bbox; reload(d); };
 ACT.rctl = () => { const d = cv.data; readPanel(d); App.renderCv(false); };
 ACT.rmore = () => { const d = cv.data; if (d.items) load(d, false); else load(d, true); };
 
@@ -292,6 +321,8 @@ const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\/[^\s]+$/i.test(u) 
 App.openDetail = (id) => App.go('detail', { id: +id, item: null, error: '', photo: 0 });
 ACT.open = (el) => App.openDetail(el.dataset.id);
 
+// своя точка объявления, иначе точка жилого комплекса
+const mapPoint = (l) => (l.lat != null ? l : l.complex && l.complex.lat != null ? l.complex : null);
 function specsHTML(l) {
   const a = l.attrs || {}, rows = [];
   for (const f of App.fieldsOf(l.category)) {
@@ -301,6 +332,7 @@ function specsHTML(l) {
   }
   if (App.unitPrice(l)) rows.push([t('Цена за единицу площади'), App.unitPrice(l)]);
   for (const [k, name] of App.LOC) if (l[k]) rows.push([t(name), App.placeT(k, l[k])]);
+  if (l.complex) rows.push([t('Жилой комплекс'), [l.complex.name, l.complex.developer, l.complex.year].filter(Boolean).join(', ')]);
   if (l.landmark) rows.push([t('Ориентир'), l.landmark]);
   rows.push([t('Размещено'), fmtDate(l.created_at)]);
   return `<dl class="specs">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
@@ -326,7 +358,7 @@ function detailHTML(l, warn) {
   const status = l.status && l.status !== 'active' ? `<span class="tag warn">${esc(t(l.status === 'sold' ? 'Продано' : l.status === 'hidden' ? 'Скрыто' : 'Заблокировано модератором'))}</span>` : '';
   return `<div class="d">${noMedia ? '' : `<div class="d-media">${main}</div>${thumbs}`}
     <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div></div>
-    ${priceWarn(warn)}${specsHTML(l)}${l.lat != null ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
+    ${priceWarn(warn)}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
 }
 views.detail = {
   title: (d) => (d.item ? App.catTitle(d.item.category) : ''),
@@ -346,7 +378,7 @@ views.detail = {
   },
   mount(d) {
     if (!d.item && !d.error && !d.loading) loadDetail(d);
-    else if (d.item && d.item.lat != null) App.mountMap($('#dmap'), d.item);
+    else if (d.item && mapPoint(d.item)) App.mountMap($('#dmap'), mapPoint(d.item));
   },
 };
 async function loadDetail(d) {

@@ -45,6 +45,39 @@ class SellerOut(BaseModel):
     name: str  # телефон отдаётся отдельно: GET /listings/{id}/phone
 
 
+class ComplexData(BaseModel):
+    """Поля жилого комплекса: для админки и импорта из CSV."""
+
+    name: Annotated[str, AfterValidator(str.strip), Field(min_length=2, max_length=100)]
+    city: City
+    metro: Metro = None
+    settlement: Settlement = None
+    developer: Annotated[str | None, Field(max_length=100), AfterValidator(lambda v: (v or "").strip() or None)] = None
+    year: int | None = Field(default=None, ge=1950, le=2100)
+    lat: Lat = None
+    lon: Lon = None
+
+    @model_validator(mode="after")
+    def _check_point(self):
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("Укажите обе координаты или ни одной")
+        return self
+
+
+class ComplexOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    city: str
+    metro: str | None = None
+    settlement: str | None = None
+    developer: str | None = None
+    year: int | None = None
+    lat: float | None = None
+    lon: float | None = None
+
+
 class ListingCreate(BaseModel):
     category: str = Field(examples=["cars"])          # slug категории
     title: str | None = Field(default=None, max_length=150)  # если пусто, соберём сами
@@ -58,6 +91,7 @@ class ListingCreate(BaseModel):
     landmark: Landmark = None
     lat: Lat = None
     lon: Lon = None
+    complex_id: int | None = None
     attrs: dict = Field(default_factory=dict)         # поля категории (марка, год...)
     photos: list[str] = Field(default_factory=list, max_length=10)
 
@@ -86,6 +120,7 @@ class ListingUpdate(BaseModel):
     landmark: Landmark = None
     lat: Lat = None
     lon: Lon = None
+    complex_id: int | None = None
     status: ListingStatus | None = None
     attrs: dict | None = None
     photos: list[str] | None = Field(default=None, max_length=10)
@@ -116,6 +151,7 @@ class ListingOut(BaseModel):
     landmark: str | None = None
     lat: float | None = None
     lon: float | None = None
+    complex: ComplexOut | None = None
     matched: list[str] = []  # какие пожелания покупателя упомянуты в объявлении
     status: str
     attrs: dict

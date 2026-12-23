@@ -1,12 +1,15 @@
 """Модерация. Все эндпоинты только для админов."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import DbDep, get_admin_user
 from app.core import cache
+from app.models.complex import Complex
 from app.models.listing import Listing, Report
 from app.models.user import User
+from app.schemas.listing import ComplexData, ComplexOut
 from app.services.trust_service import find_duplicates
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin_user)])
@@ -107,3 +110,44 @@ def ban(user_id: int, db: DbDep):
 @router.post("/users/{user_id}/unban", status_code=204)
 def unban(user_id: int, db: DbDep):
     _set_ban(db, user_id, False)
+
+
+def _commit_complex(db, item: Complex) -> Complex:
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Комплекс с таким названием уже есть")
+    cache.invalidate_listings()  # название и точка комплекса входят в выдачу
+    db.refresh(item)
+    return item
+
+
+def _complex(db, complex_id: int) -> Complex:
+    item = db.get(Complex, complex_id)
+    if item is None:
+        raise HTTPException(404, "Комплекс не найден")
+    return item
+
+
+@router.post("/complexes", response_model=ComplexOut, status_code=201)
+def create_complex(data: ComplexData, db: DbDep):
+    item = Complex(**data.model_dump())
+    db.add(item)
+    return _commit_complex(db, item)
+
+
+@router.put("/complexes/{complex_id}", response_model=ComplexOut)
+def replace_complex(complex_id: int, data: ComplexData, db: DbDep):
+    item = _complex(db, complex_id)
+    for key, value in data.model_dump().items():
+        setattr(item, key, value)
+    return _commit_complex(db, item)
+
+
+@router.delete("/complexes/{complex_id}", status_code=204)
+def delete_complex(complex_id: int, db: DbDep):
+    """Объявления остаются, у них просто убирается комплекс."""
+    db.delete(_complex(db, complex_id))
+    db.commit()
+    cache.invalidate_listings()

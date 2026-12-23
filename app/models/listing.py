@@ -11,6 +11,7 @@ from app.core.db import Base
 
 if TYPE_CHECKING:
     from app.models.category import Category
+    from app.models.complex import Complex
     from app.models.user import User
 
 
@@ -47,6 +48,11 @@ class Listing(Base):
     photo_hashes: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # для поиска дублей
     lat: Mapped[float | None] = mapped_column(nullable=True)
     lon: Mapped[float | None] = mapped_column(nullable=True)
+
+    complex_id: Mapped[int | None] = mapped_column(
+        ForeignKey("complexes.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    complex: Mapped["Complex | None"] = relationship("Complex", lazy="joined")
 
     attrs: Mapped[dict] = mapped_column(JSONB, default=dict)  # поля категории
     photos: Mapped[list[str]] = mapped_column(JSONB, default=list)  # URL загруженных фото

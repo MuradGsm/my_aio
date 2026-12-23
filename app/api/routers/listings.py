@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUserDep, DbDep, ListingServiceDep
@@ -11,9 +12,10 @@ from app.core.config import settings
 from app.core.locations import locations_for_api
 from app.core.wishes import parse_wishes
 from app.core.ratelimit import limit_auth, limit_phone
+from app.models import Complex
 from app.models.listing import Report
 from app.services.trust_service import price_check
-from app.schemas.listing import City, ListingCreate, ListingOut, ListingUpdate
+from app.schemas.listing import City, ComplexOut, ListingCreate, ListingOut, ListingUpdate
 from app.services.listing_service import (
     CategoryNotFound,
     ForeignPhoto,
@@ -46,9 +48,13 @@ def list_cities():
 
 
 @router.get("/locations")
-def list_locations():
-    """Метро и посёлки Баку для форм и фильтров."""
-    return locations_for_api() | {"map": {"url": settings.map_tile_url, "attribution": settings.map_attribution}}
+def list_locations(db: DbDep):
+    """Метро, посёлки Баку и справочник жилых комплексов для форм и фильтров."""
+    complexes = db.scalars(select(Complex).order_by(Complex.name))
+    return locations_for_api() | {
+        "map": {"url": settings.map_tile_url, "attribution": settings.map_attribution},
+        "complexes": [ComplexOut.model_validate(c).model_dump() for c in complexes],
+    }
 
 
 @router.get("/my", response_model=list[ListingOut])
@@ -89,6 +95,31 @@ def list_listings(
             price_min=price_min, price_max=price_max,
             limit=limit, offset=offset, sort=sort, filters=filters, q=(q or "").strip() or None,
             wishes=wish_list or None,
+        )
+    except CategoryNotFound:
+        raise HTTPException(404, "Категория не найдена")
+    except InvalidFilters as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/points")
+def map_points(
+    request: Request,
+    service: ListingServiceDep,
+    category: str | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    city: City | None = None,
+    price_min: Annotated[Decimal | None, Query(ge=0)] = None,
+    price_max: Annotated[Decimal | None, Query(ge=0)] = None,
+):
+    """Точки для карты (не больше 500, новые первыми). Фильтры те же, что у GET /listings, плюс bbox=юг,запад,север,восток."""
+    if price_min is not None and price_max is not None and price_min > price_max:
+        raise HTTPException(422, "price_min больше price_max")
+    filters = {k: v for k, v in request.query_params.items() if k not in COMMON_PARAMS}
+    try:
+        return service.points(
+            category=category, city=city, price_min=price_min, price_max=price_max,
+            filters=filters, q=(q or "").strip() or None,
         )
     except CategoryNotFound:
         raise HTTPException(404, "Категория не найдена")

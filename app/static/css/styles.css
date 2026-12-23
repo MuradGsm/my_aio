@@ -412,6 +412,12 @@ h1, h2, h3 { text-wrap: balance; }
 
 /* карта */
 .map { height: 260px; border-radius: 12px; overflow: hidden; isolation: isolate; }
+.map-lg { height: min(60vh, 480px); }
+.view-switch { margin-bottom: 10px; }
+.map-pop { display: flex; flex-direction: column; gap: 6px; max-width: 220px; }
+.map-pop button { text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: #1558b0; }
+.leaflet-tooltip.map-n { background: none; border: 0; box-shadow: none; color: #fff; font-weight: 700; }
+.leaflet-tooltip.map-n::before { display: none; }
 
 /* метки на карточке */
 .c-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
