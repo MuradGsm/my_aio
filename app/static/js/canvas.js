@@ -421,7 +421,10 @@ views.detail = {
     const main = url ? `<a class="btn primary grow" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ic('link', 16)}${esc(linkLabel(l.category))}</a>` : '';
     const phone = l.seller ? `<button class="btn ${url ? '' : 'primary grow'}" data-a="phone" data-id="${l.id}">${ic('phone', 16)}${esc(t('Показать номер'))}</button>` : '';
     const write = l.seller ? `<button class="btn" data-a="write" data-id="${l.id}">${ic('message', 16)}${esc(t('Написать'))}</button>` : '';
-    return `${main}${phone}${write}${favBtn(l, 'icon-btn fav-foot')}`;
+    const vacancy = l.category === 'jobs' && (l.attrs || {}).offer_type === 'Вакансия';
+    const apply = vacancy && l.owner_id && !(S.user && l.owner_id === S.user.id)
+      ? `<button class="btn primary grow" data-a="apply">${esc(t('Откликнуться'))}</button>` : '';
+    return `${apply}${main}${phone}${write}${favBtn(l, 'icon-btn fav-foot')}`;
   },
   mount(d) {
     if (!d.item && !d.error && !d.loading) loadDetail(d);
