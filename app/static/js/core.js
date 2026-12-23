@@ -204,6 +204,11 @@ App.badges = (l) => {
       metro || (l.settlement ? App.placeT('settlement', l.settlement) : ''),
     ].filter(Boolean);
   }
+  if (l.category === 'cars') {
+    return ['urgent', 'damaged', 'painted', 'credit', 'barter']
+      .map((k) => (a[k] === true ? App.labelF(App.fieldOf('cars', k) || { label: k }) : ''))
+      .filter(Boolean);
+  }
   if (l.category !== 'realty') return [];
   return [
     App.unitPrice(l),

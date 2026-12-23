@@ -9,6 +9,7 @@ from ..categories import AGENT_HINTS, CATEGORIES
 from ..core import cache
 from ..core.config import settings
 from ..core.locations import BAKU, NORMALIZERS
+from ..core.makes import normalize_make
 from ..core.wishes import matched
 from ..models import Category, Complex, Listing
 from ..repositories.listing_repo import ListingRepo
@@ -80,6 +81,16 @@ def _clean_list(f: dict, v) -> list[str]:
     return items
 
 
+_VIN = re.compile(r"[A-HJ-NPR-Z0-9]{17}")  # букв I, O, Q в VIN не бывает
+
+
+def _clean_vin(v) -> str:
+    vin = "".join(str(v).split()).upper()
+    if not _VIN.fullmatch(vin):
+        raise ValueError("17 латинских букв и цифр, без I, O и Q")
+    return vin
+
+
 def _clean_value(f: dict, v):
     """Приводит значение к типу поля. ValueError с текстом, если не подходит."""
     kind = f["type"]
@@ -113,7 +124,10 @@ def _clean_value(f: dict, v):
         return _clean_url(v)
     if kind == "list":
         return _clean_list(f, v)
-    return str(v).strip()[: f.get("max_len", 60)]
+    if f["key"] == "vin":
+        return _clean_vin(v)
+    text = str(v).strip()[: f.get("max_len", 60)]
+    return normalize_make(text) if f["key"] == "make" else text
 
 
 def is_active(f: dict, values: dict) -> bool:
