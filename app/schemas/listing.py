@@ -116,6 +116,7 @@ class ListingOut(BaseModel):
     landmark: str | None = None
     lat: float | None = None
     lon: float | None = None
+    matched: list[str] = []  # какие пожелания покупателя упомянуты в объявлении
     status: str
     attrs: dict
     photos: list[str] = Field(default_factory=list)

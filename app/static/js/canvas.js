@@ -36,10 +36,13 @@ ACT.back = () => {
   const p = cv.stack.pop();
   if (p) { cv.view = p.view; cv.data = p.data; App.renderCv(false, p.scroll); }
 };
+// адрес и заголовок вкладки соответствуют открытому объявлению
 function syncHash() {
-  const want = cv.open && cv.view === 'detail' ? `#/listing/${cv.data.id}` : '';
-  if (want && location.hash !== want) history.replaceState(null, '', want);
-  else if (!want && location.hash.startsWith('#/listing/')) history.replaceState(null, '', location.pathname + location.search);
+  const open = cv.open && cv.view === 'detail';
+  const want = open ? `/listing/${cv.data.id}` : '';
+  if (want && location.pathname !== want) history.replaceState(null, '', want);
+  else if (!want && location.pathname.startsWith('/listing/')) history.replaceState(null, '', '/');
+  document.title = open && cv.data.item ? `${cv.data.item.title} | aio.az` : 'aio.az';
 }
 
 /* ---------- избранное ---------- */
@@ -87,9 +90,10 @@ const badges = (l) => {
   const list = App.badges(l);
   return list.length ? `<span class="c-tags">${list.map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</span>` : '';
 };
+const matchedHTML = (l) => (App.matchedText(l) ? `<span class="c-match">✓ ${esc(App.matchedText(l))}</span>` : '');
 const card = (l) => {
   const price = App.priceText(l), meta = [App.cityT(l.city), App.metaText(l)].filter(Boolean).join(' · ');
-  return `<div class="card" role="button" tabindex="0" data-a="open" data-id="${l.id}"><div class="media">${media(l, 30)}${favBtn(l)}</div><div class="c-body">${price ? `<span class="c-price">${esc(price)}</span>` : ''}<span class="c-title">${esc(l.title)}</span><span class="c-meta">${esc(meta)}</span>${badges(l)}</div></div>`;
+  return `<div class="card" role="button" tabindex="0" data-a="open" data-id="${l.id}"><div class="media">${media(l, 30)}${favBtn(l)}</div><div class="c-body">${price ? `<span class="c-price">${esc(price)}</span>` : ''}<span class="c-title">${esc(l.title)}</span><span class="c-meta">${esc(meta)}</span>${badges(l)}${matchedHTML(l)}</div></div>`;
 };
 const lrow = (l) => {
   const a = l.attrs || {}, f = (k) => App.fieldOf(l.category, k);
@@ -99,7 +103,7 @@ const lrow = (l) => {
   const price = App.priceText(l);
   return `<div class="lrow" role="button" tabindex="0" data-a="open" data-id="${l.id}"><b>${esc(l.title)}</b>${price ? `<span class="price">${esc(price)}</span>` : ''}<small>${esc(sub)}</small><div class="tags">${tags.filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</div></div>`;
 };
-App.rowHTML = (l) => `<button class="row" data-a="open" data-id="${l.id}"><span class="tile">${media(l, 20)}</span><span class="row-t"><b>${esc(l.title)}</b><small>${esc([App.cityT(l.city), ...App.badges(l).slice(0, 2), App.metaText(l)].filter(Boolean).join(' · '))}</small></span><span class="row-p">${esc(App.priceText(l))}</span></button>`;
+App.rowHTML = (l) => `<button class="row" data-a="open" data-id="${l.id}"><span class="tile">${media(l, 20)}</span><span class="row-t"><b>${esc(l.title)}</b><small>${esc([App.cityT(l.city), App.matchedText(l), ...App.badges(l).slice(0, 2), App.metaText(l)].filter(Boolean).join(' · '))}</small></span><span class="row-p">${esc(App.priceText(l))}</span></button>`;
 
 /* ---------- каталог ---------- */
 function newResults(category, flat = {}, kind = 'catalog') {
@@ -242,7 +246,7 @@ views.results = {
     if (d.kind === 'favs' || d.kind === 'mine') return '<div id="rlist"></div>';
     const n = filterCount(d);
     return `<form class="searchbar" data-form="rsearch" role="search"><input type="search" id="rq" value="${esc(d.f.q)}" placeholder="${esc(t('Поиск по названию и описанию'))}" aria-label="${esc(t('Поиск'))}" maxlength="100"><button class="btn sm fbtn" type="button" data-a="rpanel" aria-expanded="${d.panel}">${ic('sliders', 15)}${esc(n ? t('Фильтры ({n})', { n }) : t('Фильтры'))}</button></form>
-      ${chipsHTML(d)}${d.panel ? panelHTML(d) : ''}<div id="rlist"></div>`;
+      ${chipsHTML(d)}${d.f.attrs.wishes ? `<div class="chips"><button class="chip on" data-a="rwish" title="${esc(t('Убрать'))}">${esc(t('Пожелания'))}: ${esc(d.f.attrs.wishes.split(',').map(App.wishT).join(', '))} ×</button></div>` : ''}${d.panel ? panelHTML(d) : ''}<div id="rlist"></div>`;
   },
   mount(d) { if (d.items == null && !d.loading) load(d, true); else paintList(d); },
 };
@@ -274,9 +278,11 @@ ACT.rchip = (el) => {
   // поля, которые перестали подходить к выбранному типу, сбрасываем
   const live = new Set(filterFields(d).flatMap((f) => (f.type === 'int' || f.type === 'float' ? [`${f.key}_min`, `${f.key}_max`] : [f.key])));
   for (const [key] of App.LOC) live.add(key);
+  live.add('wishes');
   for (const key of Object.keys(d.f.attrs)) if (key !== k && !live.has(key)) delete d.f.attrs[key];
   reload(d);
 };
+ACT.rwish = () => { const d = cv.data; readPanel(d); delete d.f.attrs.wishes; reload(d); };
 ACT.rctl = () => { const d = cv.data; readPanel(d); App.renderCv(false); };
 ACT.rmore = () => { const d = cv.data; if (d.items) load(d, false); else load(d, true); };
 

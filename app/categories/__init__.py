@@ -8,7 +8,7 @@ MODULES = (cars, realty, goods, services, jobs, orgs, food, places)
 RESERVED = {
     "q", "city", "sort", "limit", "offset", "category", "price", "price_min", "price_max",
     "price_type", "currency", "description", "title", "status", "photos",
-    "metro", "settlement", "landmark", "lat", "lon",
+    "metro", "settlement", "landmark", "lat", "lon", "wishes",
 }
 
 

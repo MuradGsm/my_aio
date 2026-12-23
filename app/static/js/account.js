@@ -249,6 +249,7 @@ App.restoreChat = async (chat) => {
         const p = new URLSearchParams({ category: block.category, limit: '4' });
         for (const [k, v] of Object.entries(block.filters)) if (v !== '' && v != null && !(k === 'sort' && v === 'newest')) p.set(k, v);
         jobs.push(App.api(`/listings?${p}`).then((r) => (r.ok ? r.json() : [])).then((items) => { block.items = items; }).catch(() => {}));
+        if (a.suggestions) ai.blocks.push({ type: 'suggest', category: block.category, options: a.suggestions });
       } else if (a.type === 'sell_form' && a === lastSell) {
         const d = { id: ++S.nid, category: a.category || 'cars', data: { ...a.data, photos: a.data.photos || [] }, state: 'old', error: '', busy: false, removed: new Set() };
         drafts[d.id] = d;

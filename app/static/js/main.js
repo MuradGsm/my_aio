@@ -1,4 +1,4 @@
-/* Запуск: боковая панель, общие обработчики, маршруты (#/listing/ID, #/reset/ТОКЕН). */
+/* Запуск: боковая панель, общие обработчики, маршруты (/listing/ID, #/reset/ТОКЕН). */
 (() => {
 'use strict';
 const { $, $$, esc, ic, t, state: S, ACT } = App;
@@ -63,7 +63,9 @@ $('#input').addEventListener('keydown', (e) => {
 function route() {
   const h = location.hash;
   let m;
-  if ((m = h.match(/^#\/listing\/(\d+)$/))) { if (!(S.cv.open && S.cv.view === 'detail' && S.cv.data.id === +m[1])) App.go('detail', { id: +m[1], item: null, error: '', photo: 0 }, true); }
+  // старые ссылки вида #/listing/ID переводим на новый адрес
+  if ((m = h.match(/^#\/listing\/(\d+)$/))) history.replaceState(null, '', `/listing/${m[1]}`);
+  if ((m = location.pathname.match(/^\/listing\/(\d+)$/))) { if (!(S.cv.open && S.cv.view === 'detail' && S.cv.data.id === +m[1])) App.go('detail', { id: +m[1], item: null, error: '', photo: 0 }, true); }
   else if ((m = h.match(/^#\/reset\/([\w.~-]+)$/))) { history.replaceState(null, '', location.pathname + location.search); App.openReset(m[1]); }
 }
 window.addEventListener('hashchange', route);

@@ -87,6 +87,27 @@ METRO_NAMES = [ru for ru, _, _ in METRO]
 SETTLEMENT_NAMES = [ru for ru, _, _ in SETTLEMENTS]
 
 
+# соседние станции: по порядку на линиях
+_LINES = [
+    ["Ичеришехер", "Сахил", "28 Мая", "Гянджлик", "Нариман Нариманов", "Улдуз", "Кёроглу", "Гара Гараев",
+     "Нефтчиляр", "Халглар Достлугу", "Ахмедлы", "Ази Асланов"],
+    ["Нариман Нариманов", "Бакмил"],
+    ["Дарнагюль", "Азадлыг проспекти", "Насими", "Мемар Аджеми", "20 Января", "Иншаатчылар", "Элмляр Академиясы",
+     "Низами", "28 Мая"],
+    ["Джафар Джаббарлы", "Хатаи"],
+    ["Ходжасан", "Автовокзал", "Мемар Аджеми", "8 Ноября"],
+]
+
+
+def neighbors(station: str) -> list[str]:
+    out = []
+    for line in _LINES:
+        if station in line:
+            i = line.index(station)
+            out += line[max(i - 1, 0):i] + line[i + 1:i + 2]
+    return list(dict.fromkeys(out))
+
+
 def locations_for_api() -> dict:
     return {
         "metro": [{"ru": ru, "az": az} for ru, az, _ in METRO],

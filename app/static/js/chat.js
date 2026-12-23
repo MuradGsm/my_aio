@@ -35,6 +35,7 @@ function blockHTML(b, mi, bi) {
     const more = b.single ? '' : `<button class="row more" data-a="orows" data-m="${mi}" data-b="${bi}"><span>${esc(t('Показать все'))}</span>${ic('chevron')}</button>`;
     return `<div class="rows">${shown.map(App.rowHTML).join('')}${more}</div>`;
   }
+  if (b.type === 'suggest') return `<div class="quick">${b.options.map((o, oi) => `<button class="pill" data-a="osuggest" data-m="${mi}" data-b="${bi}" data-o="${oi}">${esc(App.lang() === 'az' ? o.label_az : o.label)} · ${o.n}</button>`).join('')}</div>`;
   if (b.type === 'draft') return App.draftHTML(S.drafts[b.id]);
   if (b.type === 'price') return priceHTML(b.d);
   if (b.type === 'login') return `<div class="btns"><button class="btn primary" data-a="login">${esc(t('Войти'))}</button></div>`;
@@ -104,6 +105,7 @@ async function onAction(m, a) {
       const res = await App.api(`/listings?${p}`);
       const items = res.ok ? await res.json() : [];
       if (items.length) m.blocks.push({ type: 'rows', category: cat, filters: a.filters || {}, items });
+      else if (a.suggestions) m.blocks.push({ type: 'suggest', category: cat, options: a.suggestions });
     } catch {}
     if (App.isWide()) App.openResults(cat, a.filters || {});
   } else if (a.type === 'price') {
@@ -129,6 +131,10 @@ async function onAction(m, a) {
   }
   App.renderMsgs();
 }
+ACT.osuggest = (el) => {
+  const b = S.msgs[+el.dataset.m].blocks[+el.dataset.b];
+  App.openResults(b.category, b.options[+el.dataset.o].filters);
+};
 ACT.orows = (el) => {
   const b = S.msgs[+el.dataset.m].blocks[+el.dataset.b];
   if (b.kind === 'favs') {
