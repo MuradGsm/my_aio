@@ -7,6 +7,7 @@ from app.api.deps import DbDep, get_admin_user
 from app.core import cache
 from app.models.listing import Listing, Report
 from app.models.user import User
+from app.services.trust_service import find_duplicates
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin_user)])
 
@@ -46,6 +47,15 @@ def overview(db: DbDep):
         "blocked": [_listing(x) for x in blocked],
         "banned": [_user(u) for u in banned],
     }
+
+
+@router.get("/duplicates")
+def duplicates(db: DbDep, category: str = "realty"):
+    """Похожие пары: why = photo и/или text. Лишнее объявление блокируется через /listings/{id}/block."""
+    return [
+        {"why": p["why"], "listings": [_listing(x) for x in p["listings"]]}
+        for p in find_duplicates(db, category)
+    ]
 
 
 @router.post("/reports/{report_id}/dismiss", status_code=204)

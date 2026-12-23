@@ -191,6 +191,7 @@ App.badges = (l) => {
     a.floor != null ? `${t('этаж')} ${a.floor}${a.floors_total ? `/${a.floors_total}` : ''}` : '',
     a.documents === 'Купчая (выписка)' ? t('Купчая') : '',
     a.mortgage === true ? t('Ипотека') : '',
+    a.seller_type ? App.attrText(App.fieldOf('realty', 'seller_type'), a.seller_type) : '',
   ].filter(Boolean);
 };
 // фото по ссылкам с нашего сервера, чужие не подставляем

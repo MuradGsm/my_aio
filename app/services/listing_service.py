@@ -15,6 +15,7 @@ from ..repositories.listing_repo import ListingRepo
 from ..schemas.listing import ListingCreate, ListingOut, ListingUpdate
 from . import embedding_service
 from .media_service import owns_photo
+from .trust_service import photo_hashes
 
 
 class CategoryNotFound(Exception):
@@ -290,6 +291,7 @@ class ListingService:
             **location,
             attrs=attrs,
             photos=data.photos,
+            photo_hashes=photo_hashes(data.photos),
         )
         listing = self.repo.add(listing)
         cache.invalidate_listings()
@@ -354,6 +356,7 @@ class ListingService:
             listing.status = data.status
         if data.photos is not None:
             listing.photos = data.photos
+            listing.photo_hashes = photo_hashes(data.photos)
 
         listing = self.repo.save(listing)
         cache.invalidate_listings()

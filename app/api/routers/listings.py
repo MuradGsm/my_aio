@@ -12,6 +12,7 @@ from app.core.locations import locations_for_api
 from app.core.wishes import parse_wishes
 from app.core.ratelimit import limit_auth, limit_phone
 from app.models.listing import Report
+from app.services.trust_service import price_check
 from app.schemas.listing import City, ListingCreate, ListingOut, ListingUpdate
 from app.services.listing_service import (
     CategoryNotFound,
@@ -101,6 +102,15 @@ def get_listing(listing_id: int, service: ListingServiceDep):
     if listing is None:
         raise HTTPException(404, "Объявление не найдено")
     return listing
+
+
+@router.get("/{listing_id}/price-check")
+def check_listing_price(listing_id: int, service: ListingServiceDep, db: DbDep):
+    """Предупреждение покупателю, если цена недвижимости сильно ниже похожих."""
+    listing = service.get(listing_id)
+    if listing is None:
+        raise HTTPException(404, "Объявление не найдено")
+    return price_check(db, listing)
 
 
 @router.get("/{listing_id}/phone", dependencies=[Depends(limit_phone)])

@@ -44,6 +44,7 @@ class Listing(Base):
     metro: Mapped[str | None] = mapped_column(String(50), index=True, nullable=True)
     settlement: Mapped[str | None] = mapped_column(String(50), index=True, nullable=True)
     landmark: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    photo_hashes: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # для поиска дублей
     lat: Mapped[float | None] = mapped_column(nullable=True)
     lon: Mapped[float | None] = mapped_column(nullable=True)
 

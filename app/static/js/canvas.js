@@ -306,7 +306,8 @@ function specsHTML(l) {
   return `<dl class="specs">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 const linkLabel = (c) => t(c === 'jobs' ? 'Откликнуться' : c === 'food' ? 'Открыть меню' : 'Открыть сайт');
-function detailHTML(l) {
+const priceWarn = (w) => (w ? `<div class="note warn-note" role="alert">${ic('shield', 18)}<span>${esc(t('Цена на {p}% ниже похожих объявлений. Не переводите предоплату, пока не увидите объект и документы.', { p: w.percent }))}</span></div>` : '');
+function detailHTML(l, warn) {
   const a = l.attrs || {}, C = l.category, photos = (l.photos || []).filter((u) => u.startsWith('/media/')), url = safeUrl(a.link);
   const noMedia = !photos.length && (C === 'jobs' || C === 'orgs');
   const main = photos.length ? `<img id="dmain" src="${esc(photos[0])}" alt="${esc(l.title)}">` : ic(App.catIcon(C), 44);
@@ -325,13 +326,13 @@ function detailHTML(l) {
   const status = l.status && l.status !== 'active' ? `<span class="tag warn">${esc(t(l.status === 'sold' ? 'Продано' : l.status === 'hidden' ? 'Скрыто' : 'Заблокировано модератором'))}</span>` : '';
   return `<div class="d">${noMedia ? '' : `<div class="d-media">${main}</div>${thumbs}`}
     <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div></div>
-    ${specsHTML(l)}${l.lat != null ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
+    ${priceWarn(warn)}${specsHTML(l)}${l.lat != null ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
 }
 views.detail = {
   title: (d) => (d.item ? App.catTitle(d.item.category) : ''),
   html(d) {
     if (d.error) return `<p class="empty-note">${esc(d.error)}</p><div class="more-wrap"><button class="btn" data-a="dretry">${esc(t('Повторить'))}</button></div>`;
-    return d.item ? detailHTML(d.item) : `<p class="loading">${esc(t('Загружаю объявление…'))}</p>`;
+    return d.item ? detailHTML(d.item, d.warn) : `<p class="loading">${esc(t('Загружаю объявление…'))}</p>`;
   },
   foot(d) {
     const l = d.item;
@@ -356,6 +357,9 @@ async function loadDetail(d) {
     d.error = /404|не найден/i.test(e.message) ? t('Объявление не найдено или снято с публикации.') : App.netErr(e);
   }
   d.loading = false;
+  if (d.item && d.item.category === 'realty') { // не задерживает страницу: предупреждение появится следом
+    App.getJSON(`/listings/${d.id}/price-check`).then((c) => { if (c.low) { d.warn = c; if (cv.data === d) App.renderCv(false); } }).catch(() => {});
+  }
   if (cv.data === d) App.renderCv(false);
 }
 ACT.dretry = () => { const d = cv.data; d.error = ''; d.item = null; App.renderCv(false); };
