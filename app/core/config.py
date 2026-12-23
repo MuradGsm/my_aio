@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     map_attribution: str = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 
     # восстановление пароля. Без smtp_host ссылка печатается в консоль сервера
+    # какие разделы показывать в меню, например "realty,cars,jobs"; пусто: все
+    enabled_sections: str = ""
     public_url: str = "http://127.0.0.1:8000"
     smtp_host: str = ""
     smtp_port: int = 587
