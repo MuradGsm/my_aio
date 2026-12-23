@@ -87,7 +87,7 @@ python update_fields.py          # loads section definitions into the database
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000. `GET /health` reports the state of the API, PostgreSQL and Redis. Interactive API documentation is at `/docs`.
+Open http://localhost:8000. `GET /health` reports the state of the API, PostgreSQL and Redis. Interactive API documentation is at `/docs` when `DOCS_ENABLED=true`.
 
 ### Demo data
 

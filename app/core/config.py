@@ -34,6 +34,16 @@ class Settings(BaseSettings):
     phone_user_per_hour: int = 30
     phone_user_per_day: int = 100
 
+    # защита от ботов: регистрация по IP, фото и объявления по пользователю
+    register_per_hour: int = 5
+    register_per_day: int = 20
+    upload_photos_per_hour: int = 60
+    upload_photos_per_day: int = 200
+    listings_per_hour: int = 20
+    listings_per_day: int = 50
+    # страницы /docs и /openapi.json: включать только при разработке
+    docs_enabled: bool = False
+
     # карта. Сервер OpenStreetMap без гарантий и не для большой нагрузки: перед запуском можно заменить провайдера
     map_tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     map_attribution: str = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

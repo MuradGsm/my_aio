@@ -11,7 +11,7 @@ from app.core.cities import cities_for_api
 from app.core.config import settings
 from app.core.locations import locations_for_api
 from app.core.wishes import parse_wishes
-from app.core.ratelimit import limit_auth, limit_phone
+from app.core.ratelimit import limit_auth, limit_listing, limit_phone
 from app.models import Complex
 from app.models.listing import Report
 from app.services.trust_service import price_check
@@ -33,6 +33,7 @@ router = APIRouter(prefix="/listings", tags=["listings"])
 
 @router.post("", response_model=ListingOut, status_code=status.HTTP_201_CREATED)
 def create_listing(data: ListingCreate, service: ListingServiceDep, current_user: CurrentUserDep):
+    limit_listing(current_user.id)
     try:
         return service.create(data, owner_id=current_user.id)
     except ForeignPhoto as e:

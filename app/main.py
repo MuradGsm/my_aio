@@ -13,7 +13,25 @@ from app.core.db import engine
 BASE_DIR = Path(__file__).resolve().parent
 settings.media_dir.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Avto AI")
+app = FastAPI(
+    title="aio.az",
+    docs_url="/docs" if settings.docs_enabled else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if settings.docs_enabled else None,
+)
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    return response
 
 
 @app.get("/")

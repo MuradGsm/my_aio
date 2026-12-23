@@ -66,6 +66,22 @@ def limit_phone(request: Request, user: OptionalUserDep) -> None:
     limit_auth((f"phone:hour:{who}", per_hour, 3600), (f"phone:day:{who}", per_day, 86400))
 
 
+def limit_upload(user_id: int, files: int) -> None:
+    """Считает каждый файл, а не запрос."""
+    for _ in range(files):
+        limit_auth(
+            (f"upload:hour:{user_id}", settings.upload_photos_per_hour, 3600),
+            (f"upload:day:{user_id}", settings.upload_photos_per_day, 86400),
+        )
+
+
+def limit_listing(user_id: int) -> None:
+    limit_auth(
+        (f"listing:hour:{user_id}", settings.listings_per_hour, 3600),
+        (f"listing:day:{user_id}", settings.listings_per_day, 86400),
+    )
+
+
 def clear(key: str) -> None:
     try:
         client.delete(f"rl:{key}")
