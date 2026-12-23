@@ -197,6 +197,13 @@ App.badges = (l) => {
       metro || (l.settlement ? App.placeT('settlement', l.settlement) : ''),
     ].filter(Boolean);
   }
+  if (l.category === 'services') {
+    const label = (k) => (a[k] === true ? App.labelF(App.fieldOf('services', k) || { label: k }) : '');
+    return [
+      label('urgent'), label('visit'), label('online'), label('warranty'),
+      metro || (l.settlement ? App.placeT('settlement', l.settlement) : ''),
+    ].filter(Boolean);
+  }
   if (l.category !== 'realty') return [];
   return [
     App.unitPrice(l),

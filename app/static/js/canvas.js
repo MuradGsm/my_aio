@@ -274,10 +274,10 @@ function chipsHTML(d) {
   const label = (v) => (tabs ? t(TAB_LABEL[v] || v) : App.valT(f, v));
   return `<div class="chips">${all}${f.values.map((v) => `<button class="chip ${cur === v ? 'on' : ''}" data-a="rchip" data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(label(v))}</button>`).join('')}</div>`;
 }
-// карта есть только там, где у объявлений есть точка: не у резюме
+// карта есть там, где у объявлений бывает точка: скрыта, только если выбран тип без точки (резюме, частный мастер)
 function hasMap(d) {
   const cat = App.cat(d.category);
-  return !!cat && cat.location && App.active({ show_if: cat.exact_location }, d.f.attrs);
+  return !!cat && cat.location && Object.entries(cat.exact_location || {}).every(([k, ok]) => !d.f.attrs[k] || ok.includes(d.f.attrs[k]));
 }
 function viewSwitch(d) {
   if (!hasMap(d)) return '';

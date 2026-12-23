@@ -55,7 +55,10 @@ AZ = {
 GROUP_AZ = {MAIN: "Əsas", PROVIDER: "İcraçı", TERMS: "Şərtlər"}
 apply_az(FIELDS, AZ, GROUP_AZ)
 
-CATEGORY = {"slug": "services", "title": "Услуги", "fields": FIELDS, "title_az": "Xidmətlər", "price_ui": ('Цена от', 'Qiymət (başlanğıc)')}
+CATEGORY = {"slug": "services", "title": "Услуги", "fields": FIELDS, "title_az": "Xidmətlər", "price_ui": ('Цена от', 'Qiymət (başlanğıc)'),
+            "location": True,  # метро, посёлок
+            # точка и ориентир только у компаний: у частного мастера они раскрыли бы, где он живёт
+            "exact_location": {"provider_type": ["Компания / бригада"]}}
 PRICE_LABEL = "Цена от (единица в price_unit)"
 # Оценка цены: «за час» и «за м²» нельзя смешивать в одной медиане.
 PRICE_RULES = {"required": ["service_type", "price_unit"]}
@@ -63,6 +66,7 @@ SEARCH_HINT = "Что нужно (электрик, репетитор, груз
 PROMPT = """«нужен электрик, santexnik lazımdır» -> search_services с q=электрик; service_type ставь по смыслу.
 Если продавец услуги не назвал цену или сказал «договорная, razılaşma ilə», передай price_type=negotiable. Единицу цены (за час, за м² и т.п.) спроси, только если цена названа и единица неясна.
 «с выездом, ünvana gəlirəm» -> visit=true; «онлайн» -> online=true. Прайс по пунктам («Стрижка от 20 AZN») -> items, только если исполнитель его назвал.
+«у метро Нариманов», «Elmlər m.» -> metro; «в посёлке Бина» -> settlement. Ориентир (landmark) спрашивай только у компании или бригады.
 Для оценки цены обязательны service_type и price_unit: если единица неизвестна, сначала спроси (за услугу, час, день, м², км или месяц).
 Профессию или работу передавай в q: внутри одного вида услуги цены сильно различаются."""
 ROUTER_HINT = "услуги и мастера: ремонт, перевозки, уборка, репетиторы, красота, юристы, фото"
