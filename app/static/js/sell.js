@@ -134,7 +134,7 @@ ACT.publish = async (el) => {
 };
 
 /* ---------- форма правки ---------- */
-const isCtrl = (cat, f) => cat.fields.some((x) => x.show_if && f.key in x.show_if);
+const isCtrl = (cat, f) => f.key in (cat.exact_location || {}) || cat.fields.some((x) => x.show_if && f.key in x.show_if);
 function ctl(f, v, cat) {
   const label = `${esc(App.labelF(f))}${f.required ? '<span class="req" aria-hidden="true">*</span>' : ''}`;
   const c = isCtrl(cat, f) ? ' data-ctrl' : '', req = f.required ? ' required' : '';
