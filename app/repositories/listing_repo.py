@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from ..core.config import settings
 from ..core.wishes import sql_patterns
-from ..models import Category, Listing, User
+from ..models import Category, Complex, Listing, User
 
 
 def price_azn():
@@ -22,11 +22,22 @@ def number(key: str):
     return Listing.attrs[key].astext.cast(Numeric)
 
 
+def place(column: str):
+    """lat или lon объявления; если продавец точку не поставил, берётся точка жилого комплекса."""
+    of_complex = select(getattr(Complex, column)).where(Complex.id == Listing.complex_id).scalar_subquery()
+    return func.coalesce(getattr(Listing, column), of_complex)
+
+
 def condition(key: str, op: str, value):
     if op == "min":
         return number(key) >= value
     if op == "max":
         return number(key) <= value
+    if op == "complex":
+        return Listing.complex_id.in_(select(Complex.id).where(func.lower(Complex.name) == func.lower(value)))
+    if op == "bbox":
+        south, west, north, east = value
+        return and_(place("lat").between(south, north), place("lon").between(west, east))
     if op == "col":
         return getattr(Listing, key) == value
     if op == "text":  # без учёта регистра: bmw == BMW
@@ -170,6 +181,18 @@ class ListingRepo:
             stmt = stmt.order_by(ordering(sort), Listing.id.desc())
         stmt = stmt.limit(limit).offset(offset)
         return list(self.db.scalars(stmt))
+
+    def points(self, limit: int, **where) -> list[dict]:
+        """Только то, что нужно карте: без фото, описаний и продавцов."""
+        lat, lon = place("lat"), place("lon")
+        stmt = _active_where(
+            select(Listing.id, Listing.title, Listing.price, Listing.price_type, Listing.currency,
+                   lat.label("lat"), lon.label("lon"), Category.slug.label("category"), Listing.attrs)
+            .join(Category, Category.id == Listing.category_id),
+            **where,
+        ).where(lat.is_not(None), lon.is_not(None))
+        rows = self.db.execute(stmt.order_by(Listing.created_at.desc(), Listing.id.desc()).limit(limit))
+        return [dict(r._mapping) for r in rows]
 
     def count_active(
         self,

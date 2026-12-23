@@ -18,7 +18,8 @@ def _candidates(common: dict, filters: dict):
             if rooms > 0:
                 yield f"комнат: {rooms}", f"otaq sayı: {rooms}", common, filters | {"rooms_min": rooms, "rooms_max": rooms}
     for key, ru, az in (("district", "любой район", "istənilən rayon"), ("metro", "любое метро", "istənilən metro"),
-                        ("settlement", "любой посёлок", "istənilən qəsəbə")):
+                        ("settlement", "любой посёлок", "istənilən qəsəbə"),
+                        ("complex", "любой жилой комплекс", "istənilən yaşayış kompleksi")):
         if key in filters:
             yield ru, az, common, {k: v for k, v in filters.items() if k != key}
 

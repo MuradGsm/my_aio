@@ -146,6 +146,7 @@ def _filter_args(spec: dict, with_price: bool = True, with_sort: bool = True) ->
     }
     if spec.get("location"):
         args |= _location_args()
+        args["complex"] = _arg(str, "Название жилого комплекса (yaşayış kompleksi), только если пользователь его назвал")
     if with_price and can_price:
         args["price_min"] = _arg(int, f"{price}: от, в AZN")
         args["price_max"] = _arg(int, f"{price}: до, в AZN")

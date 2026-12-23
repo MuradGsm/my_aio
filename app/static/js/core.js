@@ -187,6 +187,7 @@ App.badges = (l) => {
   const a = l.attrs || {};
   return [
     App.unitPrice(l),
+    l.complex ? l.complex.name : '',
     l.metro ? `${t('м.')} ${App.placeT('metro', l.metro)}` : '',
     a.floor != null ? `${t('этаж')} ${a.floor}${a.floors_total ? `/${a.floors_total}` : ''}` : '',
     a.documents === 'Купчая (выписка)' ? t('Купчая') : '',

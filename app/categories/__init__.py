@@ -9,6 +9,7 @@ RESERVED = {
     "q", "city", "sort", "limit", "offset", "category", "price", "price_min", "price_max",
     "price_type", "currency", "description", "title", "status", "photos",
     "metro", "settlement", "landmark", "lat", "lon", "wishes",
+    "complex", "complex_id", "bbox",
 }
 
 
