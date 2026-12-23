@@ -19,6 +19,7 @@ window.AZ = {
   "Войти": "Daxil ol",
   "Восстановление пароля": "Parolun bərpası",
   "Все": "Hamısı",
+  "Прежние цены: {v}": "Əvvəlki qiymətlər: {v}",
   "Подписаться на такие вакансии": "Belə vakansiyalara abunə ol",
   "Вы подписаны. Управление в разделе «Отклики».": "Abunə oldunuz. İdarəetmə «Müraciətlər» bölməsindədir.",
   "Ничего не найдено. Можно подписаться и получить письмо, когда появится.": "Heç nə tapılmadı. Abunə olun, yenisi çıxanda məktub alacaqsınız.",

@@ -96,6 +96,15 @@ const card = (l) => {
   const price = App.priceText(l), meta = [App.cityT(l.city), App.metaText(l)].filter(Boolean).join(' · ');
   return `<div class="card" role="button" tabindex="0" data-a="open" data-id="${l.id}"><div class="media">${media(l, 30)}${favBtn(l)}</div><div class="c-body">${price ? `<span class="c-price">${esc(price)}</span>` : ''}<span class="c-title">${esc(l.title)}</span><span class="c-meta">${esc(meta)}</span>${badges(l)}${matchedHTML(l)}</div></div>`;
 };
+// лента свежих квартир и машин на первом экране
+async function loadFeed() {
+  try {
+    const [a, b] = await Promise.all(['realty', 'cars'].map((c) => App.getJSON(`/listings?category=${c}&limit=8`)));
+    const rows = a.flatMap((x, i) => [x, b[i]]).concat(b.slice(a.length)).filter(Boolean);
+    $('#feed').innerHTML = rows.map(card).join('');
+  } catch {} // без ленты главная остаётся рабочей
+}
+loadFeed();
 const lrow = (l) => {
   const a = l.attrs || {}, f = (k) => App.fieldOf(l.category, k);
   const sub = [a.company || (l.seller && l.seller.name), App.cityT(l.city)].filter(Boolean).join(' · ');
@@ -420,7 +429,7 @@ function detailHTML(l, warn, more) {
   const jobTags = C === 'jobs' ? badges(l) : '';
   return `<div class="d">${noMedia ? '' : `<div class="d-media">${main}</div>${thumbs}`}
     <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div>${jobTags}</div>
-    ${priceWarn(warn, C === 'cars')}${jobNotes(l)}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${companyHTML(l, more)}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
+    ${(l.price_history || []).length ? `<p class="note">${esc(t('Прежние цены: {v}', { v: l.price_history.map((h) => `${App.money(h.price)} ${h.currency}`).join(' → ') }))}</p>` : ''}${priceWarn(warn, C === 'cars')}${jobNotes(l)}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${companyHTML(l, more)}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
 }
 views.detail = {
   title: (d) => (d.item ? App.catTitle(d.item.category) : ''),

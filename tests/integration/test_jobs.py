@@ -190,7 +190,7 @@ def test_expired_vacancy_leaves_search_until_renewed(client, make_user, make_lis
     r = client.post(f"/listings/{item['id']}/renew", headers=h)
     assert r.status_code == 200 and not r.json()["expired"]
     assert titles(client) == {"Курьер"}
-    assert make_listing(h)["expires_at"] is None  # у недвижимости срока нет
+    assert make_listing(h)["expires_at"]  # у квартир и машин тоже есть срок
 
 
 def test_money_request_warning():
@@ -215,3 +215,13 @@ def test_company_is_verified_only_by_admin_and_only_for_its_name(client, make_us
     assert not job(make_listing, h, "Чужое имя", 700, company="Other")["company_verified"]
     assert client.delete(url, headers=admin).status_code == 204
     assert not client.get(f"/listings/{item['id']}").json()["company_verified"]
+
+
+def test_price_history_keeps_previous_prices(client, make_user, make_listing):
+    h, _ = make_user()
+    item = make_listing(h)
+    assert item["price_history"] == []
+    r = client.patch(f"/listings/{item['id']}", json={"price": 750}, headers=h)
+    assert [x["price"] for x in r.json()["price_history"]] == [800]
+    r = client.patch(f"/listings/{item['id']}", json={"title": "Новое название"}, headers=h)
+    assert len(r.json()["price_history"]) == 1

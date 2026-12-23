@@ -158,6 +158,7 @@ class ListingOut(BaseModel):
     status: str
     expires_at: datetime | None = None
     expired: bool = False
+    price_history: list[dict] = []
     company_verified: bool = False
     money_request: bool = False  # в тексте вакансии просят деньги
     attrs: dict

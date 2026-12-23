@@ -426,3 +426,9 @@ h1, h2, h3 { text-wrap: balance; }
 .warn-note { border: 1px solid #d9480f; }
 
 .msg.ai .logo { margin-top: 1px; border: 1px solid var(--border-strong); }
+
+/* лента на главной: прокручивается, строка чата остаётся внизу */
+.main.is-empty .hero { flex: 1; min-height: 0; overflow-y: auto; justify-content: flex-start; }
+.feed { margin-top: 20px; text-align: left; width: 100%; max-width: 760px; margin-inline: auto; }
+.feed:empty { display: none; }
+@media (max-width: 600px) { .feed { grid-template-columns: 1fr; } .feed .media { aspect-ratio: 4 / 3; } }

@@ -129,7 +129,7 @@ for _f in FIELDS:
         _f["values_az"] = _values[0]
 assert set(AZ) == {f["key"] for f in FIELDS}
 
-CATEGORY = {"slug": "cars", "title": "Авто", "fields": FIELDS, "title_az": "Avtomobillər", "price_ui": ('Цена', 'Qiymət')}
+CATEGORY = {"lifetime_days": 30, "slug": "cars", "title": "Авто", "fields": FIELDS, "title_az": "Avtomobillər", "price_ui": ('Цена', 'Qiymət')}
 # Подсказки для агента. Не входят в CATEGORY: туда смотрят update_fields.py и API.
 # Оценка цены: без марки, модели и года сравнивать нечего. Город расширяем, год не отбрасываем никогда.
 PRICE_RULES = {
