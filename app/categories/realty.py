@@ -98,7 +98,7 @@ apply_az(FIELDS, AZ, GROUP_AZ)
 CATEGORY = {"slug": "realty", "title": "Недвижимость", "fields": FIELDS, "title_az": "Daşınmaz əmlak", "price_ui": ('Цена', 'Qiymət'),
             "location": True,  # метро, посёлок, ориентир
             "complexes": True,  # жилой комплекс
-            "wishes": True}  # пожелания покупателя
+            "wishes": ["тихо", "для семьи", "школа", "детский сад", "парк", "море", "парковка"]}  # пожелания покупателя
 # Подсказки для агента. Не входят в CATEGORY: туда смотрят update_fields.py и API.
 PRICE_LABEL = "Цена (при аренде за месяц, при посуточной аренде за сутки)"
 SEARCH_HINT = "Название района Баку бери из схемы. Метраж квартиры это area, сотки участка это sot."

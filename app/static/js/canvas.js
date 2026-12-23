@@ -131,6 +131,19 @@ function query(d, offset) {
   if (offset) p.set('offset', offset);
   return p.toString();
 }
+// средняя зарплата над списком вакансий: только когда названа профессия или сфера
+async function loadSalary(d) {
+  d.salary = null;
+  const { q, city, attrs } = d.f;
+  if (d.category !== 'jobs' || attrs.offer_type !== 'Вакансия' || !(q || attrs.job_category)) return;
+  const p = new URLSearchParams(Object.entries({ q, city, job_category: attrs.job_category }).filter(([, v]) => v));
+  const mine = d.req;
+  try {
+    const s = await App.getJSON(`/listings/salary?${p}`);
+    if (mine === d.req && s.n) { d.salary = s; if (cv.data === d) paintList(d); }
+  } catch {}
+}
+const salaryHTML = (s) => (s ? `<div class="note">${ic('briefcase', 18)}<span>${esc(t('Типичная зарплата: {m} AZN, чаще от {a} до {b}. По вакансиям: {n}.', { m: App.money(s.median), a: App.money(s.p25), b: App.money(s.p75), n: s.n }))}${s.any_city ? ` ${esc(t('Учтён весь Азербайджан.'))}` : ''}</span></div>` : '');
 async function load(d, reset) {
   if (d.loading && !reset) return;
   const mine = ++d.req;
@@ -138,6 +151,7 @@ async function load(d, reset) {
   d.error = '';
   if (reset) { d.items = null; d.done = false; d.map = null; }
   if (cv.data === d) paintList(d);
+  if (reset) loadSalary(d);
   try {
     if (d.view === 'map') {
       const data = await App.getJSON(`/listings/points?${query(d, 0)}`, t('Не удалось загрузить каталог.'));
@@ -192,7 +206,7 @@ function listHTML(d) {
     }).join('');
   } else body = `<div class="grid">${d.items.map(card).join('')}</div>`;
   const more = d.done ? '' : `<div class="more-wrap"><button class="btn" data-a="rmore" ${d.loading ? 'disabled' : ''}>${esc(t(d.loading ? 'Загружаю…' : 'Показать ещё'))}</button></div>`;
-  return `${err}<div class="cnt">${esc(t('Показано: {n}', { n: d.items.length }))}</div>${body}${more}`;
+  return `${err}${salaryHTML(d.salary)}<div class="cnt">${esc(t('Показано: {n}', { n: d.items.length }))}</div>${body}${more}`;
 }
 
 // поля, которые показываем в панели фильтров

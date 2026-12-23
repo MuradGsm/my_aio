@@ -127,3 +127,41 @@ def test_company_vacancies_and_vacancy_page(client, make_user, make_listing):
     assert '"@type": "JobPosting"' in html and "700–1 000 AZN" in html and '"@type": "Product"' not in html
     resume = job(make_listing, h, "Резюме", 500, offer="Резюме")
     assert "ld+json" not in client.get(f"/listing/{resume['id']}").text
+
+
+def test_profession_found_in_both_languages(client, make_user, make_listing):
+    h, _ = make_user()
+    job(make_listing, h, "Mühasib", 900)
+    job(make_listing, h, "Водитель", 700)
+    job(make_listing, h, "Tibb bacısı", 600)
+    job(make_listing, h, "İnşaatçı", 800)
+    for q in ("бухгалтер", "бухгалтером", "muhasib"):
+        assert titles(client, q=q) == {"Mühasib"}, q
+    assert titles(client, q="sürücü") == {"Водитель"}
+    assert titles(client, q="медсестра") == {"Tibb bacısı"}
+    assert titles(client, q="строитель") == {"İnşaatçı"}
+    assert titles(client, q="повар") == set()
+
+
+def test_median_salary_needs_profession_and_five_vacancies(client, make_user, make_listing):
+    h, _ = make_user()
+    for i, low in enumerate((500, 600, 700, 800)):
+        job(make_listing, h, f"Курьер {i}", low, salary_to=low + 200)
+    assert client.get("/listings/salary", params={"q": "курьер"}).json() == {}
+    job(make_listing, h, "Kuryer", 900, salary_to=1100)
+    data = client.get("/listings/salary", params={"q": "курьер"}).json()
+    assert (data["n"], data["median"]) == (5, 800)  # середины диапазонов: 600..1000
+    assert client.get("/listings/salary").json() == {}
+
+
+def test_job_wishes_and_empty_search_hints(client, make_user, make_listing):
+    from app.agent.tools import TOOLS
+    from app.core.wishes import matched
+
+    assert matched(["студентам"], "Можно без опыта студентам") == ["студентам"]
+    assert matched(["студентам"], "Студентов не берём") == []
+    h, _ = make_user()
+    job(make_listing, h, "Официант", 600, experience="1–3 года")
+    tool = next(t for t in TOOLS if t.name == "search_jobs")
+    msg = tool.invoke({"type": "tool_call", "id": "2", "name": "search_jobs", "args": {"price_min": 700}})
+    assert [s["label"] for s in msg.artifact["suggestions"]] == ["зарплата от 560 AZN"]

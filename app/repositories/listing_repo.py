@@ -4,6 +4,7 @@ from sqlalchemy import and_, ARRAY, Integer, Numeric, case, cast, func, literal,
 from sqlalchemy.orm import Session, joinedload
 
 from ..core.config import settings
+from ..core.professions import split_query
 from ..core.wishes import sql_patterns
 from ..models import Category, Complex, Listing, User
 
@@ -61,7 +62,8 @@ def _variants(word: str) -> list[str]:
     """Как ввели, нижний, ВЕРХНИЙ, С заглавной. В базах с локалью C ILIKE не сворачивает регистр кириллицы:
     без вариантов «электрик» не нашёл бы «Электрик». В обычных UTF-8 локалях лишние варианты безвредны.
     Работают через GIN-индексы pg_trgm на title и description (см. миграцию)."""
-    return list(dict.fromkeys([word, word.lower(), word.upper(), word.capitalize()]))
+    dotted = ["İ" + word[1:]] if word[:1] == "i" else []  # azərbaycanca: inşaatçı -> İnşaatçı
+    return list(dict.fromkeys([word, word.lower(), word.upper(), word.capitalize(), *dotted]))
 
 
 def mentions(wish: str):
@@ -72,11 +74,12 @@ def mentions(wish: str):
 
 
 def keywords(q: str):
-    """Каждое слово (до 6) должно встретиться в названии или описании, без учёта регистра."""
+    """Каждое слово (до 6) должно встретиться в названии или описании, без учёта регистра.
+    Профессию можно назвать на любом из двух языков (app/core/professions.py)."""
     conds = []
-    for word in q.split()[:6]:
+    for forms in split_query(q)[:6]:
         like_any = []
-        for v in _variants(word):
+        for v in dict.fromkeys(v for form in forms for v in _variants(form)):
             esc = v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             pattern = f"%{esc}%"
             like_any += [Listing.title.ilike(pattern, escape="\\"), Listing.description.ilike(pattern, escape="\\"),
@@ -244,7 +247,8 @@ class ListingRepo:
         """per: ключ числового поля, тогда считается цена за единицу (area: за м²).
 
         Медиана, квартили, минимум и максимум цены в манатах по активным объявлениям с фиксированной ценой."""
-        p = price_azn() if per is None else price_azn() / func.nullif(number(per), 0)
+        # у диапазона (зарплата от-до) берётся середина, у обычной цены это она сама
+        p = (price_azn() + price_top_azn()) / 2 if per is None else price_azn() / func.nullif(number(per), 0)
         stmt = _active_where(
             select(
                 func.count(p),
