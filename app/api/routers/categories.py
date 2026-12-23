@@ -18,6 +18,8 @@ def _out(c: Category) -> dict:
         "slug": c.slug, "title": c.title, "title_az": spec.get("title_az") or c.title,
         "fields": c.fields, "price_types": price_types,
         "location": bool(spec.get("location")),
+        "complexes": bool(spec.get("complexes")),
+        "exact_location": spec.get("exact_location", {}),
         "unit_price": has_unit_price(c.slug),
         "price_label": {"ru": price_ui[0], "az": price_ui[1]} if price_ui else None,
     }

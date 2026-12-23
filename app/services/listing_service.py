@@ -268,10 +268,20 @@ def check_location(city: str, location: dict) -> None:
         raise InvalidAttrs(errors)
 
 
+def has_exact_location(slug: str, attrs: dict) -> bool:
+    """Можно ли хранить точку и ориентир (exact_location в описании раздела)."""
+    return is_active({"show_if": CATEGORIES.get(slug, {}).get("exact_location", {})}, attrs)
+
+
+def drop_exact_location(slug: str, attrs: dict, location: dict) -> None:
+    if not has_exact_location(slug, attrs):
+        location |= {"lat": None, "lon": None, "landmark": None}
+
+
 def check_complex(db: Session, slug: str, city: str, complex_id: int | None) -> None:
     if complex_id is None:
         return
-    if not CATEGORIES.get(slug, {}).get("location"):
+    if not CATEGORIES.get(slug, {}).get("complexes"):
         raise InvalidAttrs(["В этом разделе жилой комплекс не указывается"])
     item = db.get(Complex, complex_id)
     if item is None:
@@ -310,6 +320,7 @@ class ListingService:
         price, price_type = fit_price(cat.slug, data.price, data.price_type)
         check_price_links(cat.fields, attrs, price)
         location = {k: getattr(data, k) for k in LOCATION_KEYS}
+        drop_exact_location(cat.slug, attrs, location)
         check_location(data.city, location)
         check_complex(self.repo.db, cat.slug, data.city, data.complex_id)
         title = data.title or build_title(cat.title, cat.fields, attrs)
@@ -372,6 +383,7 @@ class ListingService:
         old = listing.complex
         if old is not None and "complex_id" not in sent and old.city != city:  # переехало в другой город
             location["complex_id"] = None
+        drop_exact_location(category.slug, attrs, location)
         check_location(city, location)
         check_complex(self.repo.db, category.slug, city, location["complex_id"])
         for key, value in location.items():
@@ -458,6 +470,9 @@ class ListingService:
         where = dict(category_id=cat.id if cat else None, city=city, price_min=price_min,
                      price_max=price_max, filters=parsed, q=None if ids else q, ids=ids)
         points = self.repo.points(limit, **where)
+        for p in points:
+            retired = CATEGORIES.get(p["category"], {}).get("retired", ())
+            p["attrs"] = {k: v for k, v in p["attrs"].items() if k not in retired}
         return {"points": points, "total": self.repo.count_active(**where)}
 
     def count(

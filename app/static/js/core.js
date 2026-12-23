@@ -183,12 +183,14 @@ App.wishT = (w) => (lang === 'az' && WISH_AZ[w]) || w;
 App.matchedText = (l) => ((l.matched || []).length ? `${t('Упомянуто')}: ${l.matched.map(App.wishT).join(', ')}` : '');
 // метки на карточке каталога
 App.badges = (l) => {
-  if (l.category !== 'realty') return [];
   const a = l.attrs || {};
+  const metro = l.metro ? `${t('м.')} ${App.placeT('metro', l.metro)}` : '';
+  if (l.category === 'jobs') return [metro || (l.settlement ? App.placeT('settlement', l.settlement) : '')].filter(Boolean);
+  if (l.category !== 'realty') return [];
   return [
     App.unitPrice(l),
     l.complex ? l.complex.name : '',
-    l.metro ? `${t('м.')} ${App.placeT('metro', l.metro)}` : '',
+    metro,
     a.floor != null ? `${t('этаж')} ${a.floor}${a.floors_total ? `/${a.floors_total}` : ''}` : '',
     a.documents === 'Купчая (выписка)' ? t('Купчая') : '',
     a.mortgage === true ? t('Ипотека') : '',

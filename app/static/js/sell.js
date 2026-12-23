@@ -54,10 +54,13 @@ const priceShown = (cat, data) => {
 // метро и посёлок только для Баку; пустая строка убирает значение при правке
 // выбранный комплекс, если он из города объявления
 const cityComplex = (data) => (S.places.complexes || []).find((c) => c.id === data.complex_id && c.city === data.city);
+// точка и ориентир: у резюме их нет
+const exact = (cat, data) => cat.location && App.active({ show_if: cat.exact_location }, data);
 function locationBody(cat, data) {
   if (!cat.location) return {};
   const baku = data.city === 'Баку';
-  return { metro: (baku && data.metro) || '', settlement: (baku && data.settlement) || '', landmark: data.landmark || '', lat: data.lat ?? null, lon: data.lon ?? null, complex_id: cityComplex(data) ? data.complex_id : null };
+  const point = exact(cat, data);
+  return { metro: (baku && data.metro) || '', settlement: (baku && data.settlement) || '', landmark: (point && data.landmark) || '', lat: point ? data.lat ?? null : null, lon: point ? data.lon ?? null : null, complex_id: cat.complexes && cityComplex(data) ? data.complex_id : null };
 }
 
 /* ---------- карточка в чате ---------- */
@@ -77,9 +80,9 @@ App.draftHTML = (d) => {
   if (p !== null) rows += kv(priceLabel(cat), p);
   rows += kv(t('Город'), d.data.city ? App.cityT(d.data.city) : '');
   for (const [k, name] of App.LOC) if (d.data[k]) rows += kv(t(name), App.placeT(k, d.data[k]));
-  if (cityComplex(d.data)) rows += kv(t('Жилой комплекс'), cityComplex(d.data).name);
-  if (d.data.landmark) rows += kv(t('Ориентир'), d.data.landmark);
-  if (d.data.lat != null) rows += kv(t('Точка на карте'), t('Да'));
+  if (cat.complexes && cityComplex(d.data)) rows += kv(t('Жилой комплекс'), cityComplex(d.data).name);
+  if (d.data.landmark && exact(cat, d.data)) rows += kv(t('Ориентир'), d.data.landmark);
+  if (d.data.lat != null && exact(cat, d.data)) rows += kv(t('Точка на карте'), t('Да'));
   if (d.data.description) rows += kv(t('Описание'), d.data.description);
   const n = (d.data.photos || []).length;
   rows += `<div class="kv"><span>${esc(t('Фото'))}</span><b class="${n ? '' : 'miss'}">${esc(n ? String(n) : t('Добавьте кнопкой скрепки'))}</b></div>`;
@@ -159,10 +162,11 @@ function formHTML(d) {
     ${kind === 'fixed' ? `<label class="fld"><span>${esc(t('Цена'))}<span class="req" aria-hidden="true">*</span></span><input type="number" inputmode="decimal" min="0" step="any" data-sf="price" value="${esc(data.price ?? '')}"></label>
     <label class="fld"><span>${esc(t('Валюта'))}</span><select data-sf="currency">${['AZN', 'USD', 'EUR'].map((c) => `<option ${(data.currency || 'AZN') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>` : ''}</div>`;
   const cities = `<label class="fld"><span>${esc(t('Город'))}<span class="req" aria-hidden="true">*</span></span><select data-sf="city" required${cat.location ? ' data-ctrl' : ''}><option value="">${esc(t('Не выбрано'))}</option>${S.cities.map((c) => `<option value="${esc(c.ru)}" ${data.city === c.ru ? 'selected' : ''}>${esc(App.cityT(c.ru))}</option>`).join('')}</select></label>`;
-  const places = !cat.location ? '' : `${data.city === 'Баку' ? App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-sf="${k}">${App.placeOptions(k, data[k], 'Не выбрано')}</select></label>`).join('') : ''}<label class="fld wide"><span>${esc(t('Ориентир'))}</span><input type="text" data-sf="landmark" maxlength="100" value="${esc(data.landmark || '')}"></label>`;
-  const inCity = !cat.location ? [] : (S.places.complexes || []).filter((c) => c.city === data.city);
+  const landmark = !exact(cat, data) ? '' : `<label class="fld wide"><span>${esc(t('Ориентир'))}</span><input type="text" data-sf="landmark" maxlength="100" value="${esc(data.landmark || '')}"></label>`;
+  const places = !cat.location ? '' : `${data.city === 'Баку' ? App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-sf="${k}">${App.placeOptions(k, data[k], 'Не выбрано')}</select></label>`).join('') : ''}${landmark}`;
+  const inCity = !cat.complexes ? [] : (S.places.complexes || []).filter((c) => c.city === data.city);
   const complex = !inCity.length ? '' : `<label class="fld wide"><span>${esc(t('Жилой комплекс'))}</span><select data-sf="complex_id"><option value="">${esc(t('Не выбрано'))}</option>${inCity.map((c) => `<option value="${c.id}" ${data.complex_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`;
-  const mapBox = !cat.location ? '' : `<div class="fld"><span>${esc(t('Точка на карте'))} · ${esc(t('необязательно, увидят все'))}</span><div id="smap" class="map"></div>
+  const mapBox = !exact(cat, data) ? '' : `<div class="fld"><span>${esc(t('Точка на карте'))} · ${esc(t('необязательно, увидят все'))}</span><div id="smap" class="map"></div>
     <button type="button" class="linkbtn" data-a="sunpin" ${data.lat != null ? '' : 'hidden'}>${esc(t('Убрать точку'))}</button></div>`;
   const photos = (data.photos || []).map((u, i) => `<div><img src="${esc(u)}" alt="${esc(t('Фото {n}', { n: i + 1 }))}"><button type="button" class="x" data-a="sprm" data-i="${i}" aria-label="${esc(t('Убрать фото'))}">${ic('x', 12)}</button></div>`).join('');
   return `<form class="sellform" id="sform" data-form="ssave" novalidate>${body}${price}

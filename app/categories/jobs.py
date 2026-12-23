@@ -81,7 +81,10 @@ GROUP_AZ = {MAIN: "Əsas", TERMS: "Şərtlər", CANDIDATE: "Tələblər", EMPLOY
 apply_az(FIELDS, AZ, GROUP_AZ)
 
 CATEGORY = {"slug": "jobs", "title": "Работа", "fields": FIELDS, "title_az": "İş", "price_ui": ('Зарплата', 'Maaş'),
-            "retired": ("gender", "age_from", "age_to")}  # убранные поля: в базе остаются, наружу не отдаются
+            "retired": ("gender", "age_from", "age_to"),
+            "location": True,
+            # точка и ориентир только у вакансии: в резюме они раскрыли бы, где живёт человек
+            "exact_location": {"offer_type": VACANCY}}  # убранные поля: в базе остаются, наружу не отдаются
 PRICE_LABEL = "Зарплата в месяц, от"
 SEARCH_HINT = "Профессию передавай в q (бухгалтер, официант). Зарплата это price_min/price_max, она в AZN за месяц."
 PROMPT = """«ищу работу, iş axtarıram» -> это ПОИСК вакансий: search_jobs с offer_type=Вакансия. «ищу сотрудника, işçi axtarıram» -> search_jobs с offer_type=Резюме.
