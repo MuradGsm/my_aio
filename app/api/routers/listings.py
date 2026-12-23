@@ -15,6 +15,7 @@ from app.core.ratelimit import limit_auth, limit_phone
 from app.models import Complex
 from app.models.listing import Report
 from app.services.trust_service import price_check
+from app.services.price_service import PriceService
 from app.schemas.listing import City, ComplexOut, ListingCreate, ListingOut, ListingUpdate
 from app.services.listing_service import (
     CategoryNotFound,
@@ -125,6 +126,29 @@ def map_points(
         raise HTTPException(404, "Категория не найдена")
     except InvalidFilters as e:
         raise HTTPException(422, str(e))
+
+
+@router.get("/salary")
+def salary_estimate(
+    db: DbDep,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    city: City | None = None,
+    job_category: str | None = None,
+):
+    """Медиана зарплаты по вакансиям. Без профессии или сферы не считается; меньше 5 вакансий: пустой ответ."""
+    q = (q or "").strip() or None
+    if not (q or job_category):
+        return {}
+    filters = {"offer_type": "Вакансия", "job_category": job_category}
+    try:
+        est = PriceService(db).estimate(category="jobs", city=city, q=q, filters=filters)
+    except CategoryNotFound:
+        raise HTTPException(404, "Категория не найдена")
+    except InvalidFilters as e:
+        raise HTTPException(422, str(e))
+    if est.scope not in ("exact", "any_city"):
+        return {}
+    return {"n": est.n, "median": est.median, "p25": est.p25, "p75": est.p75, "any_city": est.scope == "any_city"}
 
 
 @router.get("/{listing_id}", response_model=ListingOut)

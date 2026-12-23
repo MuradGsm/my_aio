@@ -180,7 +180,7 @@ App.unitPrice = (l) => {
   return `${App.money(Math.round(l.price / size))} ${l.currency || 'AZN'}/${a.area ? t('м²') : t('сот.')}`;
 };
 // пожелания покупателя: значения как в app/core/wishes.py
-const WISH_AZ = { 'тихо': 'sakit', 'для семьи': 'ailə üçün', 'школа': 'məktəb', 'детский сад': 'uşaq bağçası', 'парк': 'park', 'море': 'dəniz', 'парковка': 'parkinq' };
+const WISH_AZ = { 'тихо': 'sakit', 'для семьи': 'ailə üçün', 'школа': 'məktəb', 'детский сад': 'uşaq bağçası', 'парк': 'park', 'море': 'dəniz', 'парковка': 'parkinq', 'студентам': 'tələbələr üçün', 'гибкий график': 'çevik qrafik', 'ежедневная оплата': 'gündəlik ödəniş' };
 App.wishT = (w) => (lang === 'az' && WISH_AZ[w]) || w;
 // что из пожеланий упомянуто в самом объявлении
 App.matchedText = (l) => ((l.matched || []).length ? `${t('Упомянуто')}: ${l.matched.map(App.wishT).join(', ')}` : '');

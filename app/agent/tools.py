@@ -181,8 +181,8 @@ def make_search_tool(spec: dict) -> StructuredTool:
     slug = spec["slug"]
     args = _filter_args(spec)
     if spec.get("wishes"):
-        args["wishes"] = _arg(list[Literal[tuple(WISHES)]], "Пожелания покупателя: " + "; ".join(
-            f"{az} = {ru}" for ru, (az, _) in WISHES.items()))
+        args["wishes"] = _arg(list[Literal[tuple(spec["wishes"])]], "Пожелания покупателя: " + "; ".join(
+            f"{WISHES[ru][0]} = {ru}" for ru in spec["wishes"]))
 
     def search(**kwargs):
         given = _normalize_search_values(kwargs)

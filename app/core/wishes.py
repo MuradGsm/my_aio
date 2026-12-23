@@ -19,17 +19,25 @@ WISHES: dict[str, tuple[str, str]] = {
     "парк": ("park", f"(парк(а|у|ом|е|и|ов)?|park(ı|ın|a|ı var)?){_END}"),
     "море": ("dəniz", "(у моря|на море|моря|морю|морем|dəniz)"),
     "парковка": ("parkinq", "(парковк|гараж|parkinq|qaraj)"),
+    "студентам": ("tələbələr üçün", "(студент|tələbə)"),
+    "гибкий график": ("çevik qrafik", "(гибк(ий|ого|им) график|свободн(ый|ого|ым) график|çevik qrafik|sərbəst qrafik)"),
+    "ежедневная оплата": ("gündəlik ödəniş", "(ежедневн(ая|ой|ую) (оплат|выплат)|оплата каждый день|gündəlik ödəniş)"),
 }
+# в вакансиях «без опыта студентам» это не отрицание
+_KEEP_WITHOUT = {"студентам", "гибкий график", "ежедневная оплата"}
 
 
 def _patterns(name: str) -> tuple[str, str]:
     """(упоминание, отрицание): «не тихо», «школы рядом нет» совпадением не считаются."""
     word = WISHES[name][1]
     positive = _START + word
+    deny = "не|нет" if name in _KEEP_WITHOUT else "не|нет|без|далеко от"
     negative = (
-        f"{_START}(не|нет|без|далеко от) +([а-яё]+ +)?{word}"
+        f"{_START}({deny}) +([а-яё]+ +)?{word}"
         f"|{_START}{word}[а-яёa-zəğışçöü]*( +[а-яёa-zəğışçöü]+)? *(нет|далеко|yoxdur|deyil|uzaq)"
     )
+    if name in _KEEP_WITHOUT:  # «студентов не берём»
+        negative += f"|{_START}{word}[а-яёa-zəğışçöü]* +не "
     return positive, negative
 
 

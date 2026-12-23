@@ -19,6 +19,8 @@ window.AZ = {
   "Войти": "Daxil ol",
   "Восстановление пароля": "Parolun bərpası",
   "Все": "Hamısı",
+  "Типичная зарплата: {m} AZN, чаще от {a} до {b}. По вакансиям: {n}.": "Tipik maaş: {m} AZN, adətən {a}–{b} AZN. Vakansiya sayı: {n}.",
+  "Учтён весь Азербайджан.": "Bütün Azərbaycan nəzərə alınıb.",
   "Опыт: {v}": "Təcrübə: {v}",
   "Срочно": "Təcili",
   "Ещё вакансии: {v}": "Digər vakansiyalar: {v}",
