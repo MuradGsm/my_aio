@@ -19,6 +19,8 @@ window.AZ = {
   "Войти": "Daxil ol",
   "Восстановление пароля": "Parolun bərpası",
   "Все": "Hamısı",
+  "Вакансии": "Vakansiyalar",
+  "Резюме": "Rezyumelər",
   "Вход": "Giriş",
   "Вход и регистрация": "Giriş və qeydiyyat",
   "Выйти": "Çıxış",

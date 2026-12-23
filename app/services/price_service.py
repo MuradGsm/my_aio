@@ -157,7 +157,7 @@ class PriceService:
         attempts = [("exact", city, parsed)]
         if city and not strict:
             attempts.append(("any_city", None, parsed))
-        soft = [p for p in parsed if p[1] in ("text", "contains", "col")]
+        soft = [p for p in parsed if p[1] in ("text", "contains", "col", "also")]
         if len(soft) < len(parsed) and not strict:
             attempts.append(("broad", None, soft))
 

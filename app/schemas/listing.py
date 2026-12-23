@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.categories import CATEGORIES
 from app.core.cities import normalize_city
 from app.core.config import settings
 from app.core.locations import normalize_metro, normalize_settlement
@@ -157,3 +158,10 @@ class ListingOut(BaseModel):
     attrs: dict
     photos: list[str] = Field(default_factory=list)
     created_at: datetime
+
+    @model_validator(mode="after")
+    def _drop_retired(self):
+        retired = CATEGORIES.get(self.category, {}).get("retired", ())
+        if retired:
+            self.attrs = {k: v for k, v in self.attrs.items() if k not in retired}
+        return self

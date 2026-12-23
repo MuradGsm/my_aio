@@ -193,9 +193,13 @@ def parse_filters(fields: list[dict], raw: dict) -> list[tuple[str, str, object]
             raise InvalidFilters(f"Неизвестный фильтр: {name}")
         f, op = allowed[name]
         try:
-            out.append((f["key"], op, _clean_value(f, v)))
+            value = _clean_value(f, v)
         except ValueError as e:
             raise InvalidFilters(f"{name}: {e}") from None
+        if "also_match" in f:
+            out.append((f["key"], "also", (value, *f["also_match"])))
+        else:
+            out.append((f["key"], op, value))
     by = {(k, op): v for k, op, v in out}
     for (k, op), v in by.items():
         if op == "min" and (k, "max") in by and v > by[k, "max"]:
@@ -355,9 +359,10 @@ class ListingService:
         if data.photos is not None:
             check_photo_owner([u for u in data.photos if u not in listing.photos], user_id)
         price, price_type = fit_price(category.slug, *resolve_price(listing, data))
-        attrs = (
-            clean_attrs(category.fields, {**listing.attrs, **data.attrs}) if data.attrs is not None else listing.attrs
-        )
+        # поля, убранные из раздела (пол и возраст в вакансиях), не должны мешать правке старых объявлений
+        known = {f["key"]: f for f in category.fields}
+        stored = {k: v for k, v in listing.attrs.items() if k in known and is_active(known[k], listing.attrs)}
+        attrs = clean_attrs(category.fields, {**stored, **data.attrs}) if data.attrs is not None else listing.attrs
         check_price_links(category.fields, attrs, price)
         city = data.city or listing.city
         sent = {k: getattr(data, k) for k in LOCATION_KEYS if k in data.model_fields_set}

@@ -169,6 +169,13 @@ def _filter_args(spec: dict, with_price: bool = True, with_sort: bool = True) ->
     return args
 
 
+def _apply_defaults(spec: dict, given: dict) -> None:
+    """default_search: без этого поиск и оценка смешали бы вакансии с резюме."""
+    for f in spec["fields"]:
+        if "default_search" in f:
+            given.setdefault(f["key"], f["default_search"])
+
+
 def make_search_tool(spec: dict) -> StructuredTool:
     slug = spec["slug"]
     args = _filter_args(spec)
@@ -178,6 +185,7 @@ def make_search_tool(spec: dict) -> StructuredTool:
 
     def search(**kwargs):
         given = _normalize_search_values(kwargs)
+        _apply_defaults(spec, given)
         wishes = given.pop("wishes", None)
         common = {k: given[k] for k in COMMON_SEARCH_KEYS if k in given}
         filters = {k: v for k, v in given.items() if k not in common}
@@ -302,6 +310,7 @@ def make_price_tool(spec: dict) -> StructuredTool:
     def estimate(**kwargs):
         given = _normalize_search_values(kwargs)
         my_price = given.pop("my_price", None)
+        _apply_defaults(spec, given)
         common = {k: given[k] for k in ("q", "city") if k in given}
         filters = {k: v for k, v in given.items() if k not in common}
         with SessionLocal() as db:

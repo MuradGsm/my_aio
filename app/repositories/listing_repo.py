@@ -8,18 +8,27 @@ from ..core.wishes import sql_patterns
 from ..models import Category, Complex, Listing, User
 
 
-def price_azn():
-    """Цена в манатах: для фильтра и сортировки объявлений в разных валютах."""
-    rate = case(
+def azn_rate():
+    return case(
         (Listing.currency == "USD", Decimal(str(settings.usd_rate))),
         (Listing.currency == "EUR", Decimal(str(settings.eur_rate))),
         else_=Decimal(1),
     )
-    return Listing.price * rate
+
+
+def price_azn():
+    """Цена в манатах: для фильтра и сортировки объявлений в разных валютах."""
+    return Listing.price * azn_rate()
 
 
 def number(key: str):
     return Listing.attrs[key].astext.cast(Numeric)
+
+
+def price_top_azn():
+    """Верхняя граница в манатах: у вакансии с диапазоном это salary_to, иначе сама цена.
+    Без цены («договорная») объявление в фильтр по сумме не попадает."""
+    return case((Listing.price.is_not(None), func.coalesce(number("salary_to"), Listing.price) * azn_rate()))
 
 
 def place(column: str):
@@ -33,6 +42,9 @@ def condition(key: str, op: str, value):
         return number(key) >= value
     if op == "max":
         return number(key) <= value
+    if op == "also":  # выбранное значение или то, что подходит всем (только при условии only)
+        wanted, any_value, only = value
+        return or_(Listing.attrs.contains({key: wanted}), Listing.attrs.contains({key: any_value, **only}))
     if op == "complex":
         return Listing.complex_id.in_(select(Complex.id).where(func.lower(Complex.name) == func.lower(value)))
     if op == "bbox":
@@ -106,7 +118,7 @@ def _active_where(
     if city:
         stmt = stmt.where(Listing.city == city)
     if price_min is not None:
-        stmt = stmt.where(price_azn() >= price_min)
+        stmt = stmt.where(price_top_azn() >= price_min)
     if price_max is not None:
         stmt = stmt.where(price_azn() <= price_max)
     for key, op, value in filters or []:

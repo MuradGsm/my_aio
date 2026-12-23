@@ -106,7 +106,9 @@ def build_text(listing: Listing, category: Category) -> str:
     if listing.landmark:
         parts.append(f"ориентир: {listing.landmark}")
     for key, value in (listing.attrs or {}).items():
-        label = fields.get(key, {}).get("label", key)
+        if key not in fields:  # поле убрано из раздела: в поиск по смыслу не идёт
+            continue
+        label = fields[key]["label"]
         if value is True:
             parts.append(label)
         elif value is False:

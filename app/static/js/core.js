@@ -92,7 +92,7 @@ App.CAT_UI = {
   realty: { icon: 'home', layout: 'grid', chip: 'prop_type', ex: ['2-комнатная квартира в Баку', 'Bakıda 2 otaqlı mənzil'] },
   services: { icon: 'scissors', layout: 'grid', chip: 'service_type', ex: ['Электрик в Баку', 'Bakıda elektrik'] },
   goods: { icon: 'bag', layout: 'grid', chip: 'kind', ex: ['iPhone 15 до 2000 AZN', '2000 AZN-ə qədər iPhone 15'] },
-  jobs: { icon: 'briefcase', layout: 'list', chip: 'employment', ex: ['Ищу работу бухгалтером', 'Mühasib işi axtarıram'] },
+  jobs: { icon: 'briefcase', layout: 'list', chip: 'offer_type', ex: ['Ищу работу бухгалтером', 'Mühasib işi axtarıram'] },
   orgs: { icon: 'landmark', layout: 'list', chip: 'org_type', ex: ['Какие банки есть?', 'Hansı banklar var?'] },
   food: { icon: 'utensils', layout: 'grid', chip: 'venue_type', ex: ['Кофейня в Баку', 'Bakıda qəhvəxana'] },
   places: { icon: 'pin', layout: 'grid', chip: 'place_type', ex: ['Еду в Губу, где отдохнуть?', 'Quba-ya gedirəm, harada istirahət edim?'] },

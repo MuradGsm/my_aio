@@ -3,6 +3,7 @@
 'use strict';
 const { $, $$, esc, ic, t, state: S, ACT, views } = App;
 const PAGE = 24;
+const TAB_LABEL = { 'Вакансия': 'Вакансии', 'Резюме': 'Резюме' };
 const RESERVED = ['q', 'city', 'price_min', 'price_max', 'sort'];
 const cv = S.cv;
 
@@ -98,7 +99,7 @@ const card = (l) => {
 const lrow = (l) => {
   const a = l.attrs || {}, f = (k) => App.fieldOf(l.category, k);
   const sub = [a.company || (l.seller && l.seller.name), App.cityT(l.city)].filter(Boolean).join(' · ');
-  const tags = l.category === 'jobs' ? [a.offer_type && App.valT(f('offer_type'), a.offer_type), App.valT(f('job_category'), a.job_category), App.valT(f('employment'), a.employment)]
+  const tags = l.category === 'jobs' ? [App.valT(f('job_category'), a.job_category), App.valT(f('employment'), a.employment)]
     : l.category === 'orgs' ? [App.valT(f('org_type'), a.org_type), ...(a.items || []).slice(0, 2)] : [App.metaText(l)];
   const price = App.priceText(l);
   return `<div class="lrow" role="button" tabindex="0" data-a="open" data-id="${l.id}"><b>${esc(l.title)}</b>${price ? `<span class="price">${esc(price)}</span>` : ''}<small>${esc(sub)}</small><div class="tags">${tags.filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</div></div>`;
@@ -113,6 +114,8 @@ function newResults(category, flat = {}, kind = 'catalog') {
     else if (RESERVED.includes(k)) f[k] = v == null ? '' : v;
     else f.attrs[k] = v;
   }
+  const tab = tabField(category);
+  if (tab && !f.attrs[tab.key]) f.attrs[tab.key] = tab.default_search;
   return { kind, category, f, items: null, loading: false, done: false, error: '', panel: false, req: 0 };
 }
 App.newResults = newResults;
@@ -158,6 +161,8 @@ async function load(d, reset) {
   }
 }
 const chipKey = (d) => (App.CAT_UI[d.category] || {}).chip;
+// вкладки без «Все»: поле с default_search (вакансии и резюме не смешиваются)
+function tabField(category) { return App.fieldsOf(category).find((f) => f.default_search); }
 function paintList(d) {
   const box = $('#rlist');
   if (!box) return;
@@ -250,7 +255,10 @@ function chipsHTML(d) {
   const key = chipKey(d), f = key && App.fieldOf(d.category, key);
   if (!f) return '';
   const cur = d.f.attrs[key] || '';
-  return `<div class="chips"><button class="chip ${cur ? '' : 'on'}" data-a="rchip" data-v="">${esc(t('Все'))}</button>${f.values.map((v) => `<button class="chip ${cur === v ? 'on' : ''}" data-a="rchip" data-v="${esc(v)}">${esc(App.valT(f, v))}</button>`).join('')}</div>`;
+  const tabs = !!f.default_search;
+  const all = tabs ? '' : `<button class="chip ${cur ? '' : 'on'}" data-a="rchip" data-v="">${esc(t('Все'))}</button>`;
+  const label = (v) => (tabs ? t(TAB_LABEL[v] || v) : App.valT(f, v));
+  return `<div class="chips">${all}${f.values.map((v) => `<button class="chip ${cur === v ? 'on' : ''}" data-a="rchip" data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(label(v))}</button>`).join('')}</div>`;
 }
 // карта есть только там, где у объявлений есть локация
 function viewSwitch(d) {
