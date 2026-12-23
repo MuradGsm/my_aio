@@ -86,7 +86,10 @@ ACT.fav = async (el) => {
 ACT.favs = () => { App.go('results', newResults('all', {}, 'favs'), true); if (App.isMobile()) App.setSidebar(false); };
 
 /* ---------- карточки ---------- */
-const media = (l, size) => { const p = App.photoOf(l); return p ? `<img src="${esc(p)}" alt="" loading="lazy">` : ic(App.catIcon(l.category), size); };
+const thumbOf = (url) => url.replace(/(\/photos\/[0-9a-f]{32})\.(\w+)$/, '$1.s.$2');
+// у старых фото копии может не быть: тогда показываем оригинал
+document.addEventListener('error', (e) => { const full = e.target.dataset && e.target.dataset.full; if (full) { delete e.target.dataset.full; e.target.src = full; } }, true);
+const media = (l, size) => { const p = App.photoOf(l); return p ? `<img src="${esc(thumbOf(p))}" data-full="${esc(p)}" alt="" loading="lazy">` : ic(App.catIcon(l.category), size); };
 const badges = (l) => {
   const list = App.badges(l);
   return list.length ? `<span class="c-tags">${list.map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</span>` : '';
