@@ -35,21 +35,29 @@ def _b64url_decode(part: str) -> bytes:
     return base64.urlsafe_b64decode((part + pad).encode("ascii"))
 
 
+PBKDF2_ITERATIONS = 600_000
+OLD_ITERATIONS = 120_000  # хеши старого вида "salt$hash"
+
+
+def _pbkdf2(password: str, salt: bytes, iterations: int) -> bytes:
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 120_000)
-    return f"{salt.hex()}${dk.hex()}"
+    return f"{PBKDF2_ITERATIONS}${salt.hex()}${_pbkdf2(password, salt, PBKDF2_ITERATIONS).hex()}"
 
 
 def verify_password(password: str, stored: str) -> bool:
     try:
-        salt_hex, dk_hex = stored.split("$", 1)
+        parts = stored.split("$")
+        iterations = int(parts[0]) if len(parts) == 3 else OLD_ITERATIONS
+        salt_hex, dk_hex = parts[-2:]
         salt = bytes.fromhex(salt_hex)
         expected = bytes.fromhex(dk_hex)
     except ValueError:
         return False
-    actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 120_000)
-    return hmac.compare_digest(actual, expected)
+    return hmac.compare_digest(_pbkdf2(password, salt, iterations), expected)
 
 
 TOKEN_TTL = 60 * 60 * 24 * 7

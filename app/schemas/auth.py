@@ -1,12 +1,16 @@
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, EmailStr, Field
+
+from app.core.phones import normalize_phone
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=1, max_length=100)
-    phone: str = Field(min_length=5, max_length=30)
+    phone: Annotated[str, Field(max_length=30), AfterValidator(normalize_phone)]
 
 
 class LoginRequest(BaseModel):
@@ -20,7 +24,7 @@ class ForgotRequest(BaseModel):
 
 class ResetRequest(BaseModel):
     token: str = Field(min_length=1, max_length=200)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class UserOut(BaseModel):

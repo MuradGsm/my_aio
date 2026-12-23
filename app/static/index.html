@@ -122,7 +122,7 @@
       <label><span data-i18n="Пароль">Пароль</span><input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
       <fieldset id="reg-fields" hidden disabled>
         <label><span data-i18n="Имя">Имя</span><input name="name" autocomplete="name" maxlength="100" required></label>
-        <label><span data-i18n="Телефон">Телефон</span><input name="phone" type="tel" autocomplete="tel" minlength="5" maxlength="30" required></label>
+        <label><span data-i18n="Телефон">Телефон</span><input name="phone" type="tel" autocomplete="tel" placeholder="+994 50 123 45 67" minlength="9" maxlength="30" required></label>
       </fieldset>
       <p class="msg-line" id="auth-err" role="alert"></p>
       <button class="btn primary" id="auth-submit" type="submit">Войти</button>
@@ -134,7 +134,7 @@
     <form id="pw-form">
       <div class="dlg-head"><b id="pw-title"></b><button type="button" class="icon-btn" id="pw-close" aria-label="Закрыть" data-i18n-aria="Закрыть"><span data-ic="x"></span></button></div>
       <label id="pw-email">Email<input name="email" type="email" autocomplete="username" required></label>
-      <label id="pw-new"><span data-i18n="Новый пароль">Новый пароль</span><input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
+      <label id="pw-new"><span data-i18n="Новый пароль">Новый пароль</span><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
       <p class="msg-line" id="pw-msg" role="status"></p>
       <button class="btn primary" id="pw-submit" type="submit"></button>
     </form>

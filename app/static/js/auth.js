@@ -49,7 +49,7 @@ function setMode(m) {
   const reg = m === 'register';
   for (const b of dlg.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === m));
   $('#reg-fields').hidden = $('#reg-fields').disabled = !reg;
-  form.elements.password.minLength = reg ? 6 : 1;
+  form.elements.password.minLength = reg ? 8 : 1;
   form.elements.password.autocomplete = reg ? 'new-password' : 'current-password';
   $('#forgot').hidden = reg;
   $('#auth-submit').textContent = t(reg ? 'Зарегистрироваться' : 'Войти');

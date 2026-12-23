@@ -14,7 +14,12 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(data: RegisterRequest, db: DbDep):
+def register(data: RegisterRequest, request: Request, db: DbDep):
+    ip = client_ip(request)
+    limit_auth(
+        (f"register:hour:{ip}", settings.register_per_hour, 3600),
+        (f"register:day:{ip}", settings.register_per_day, 86400),
+    )
     try:
         return AuthService(db).register(data)
     except EmailAlreadyExists as e:
