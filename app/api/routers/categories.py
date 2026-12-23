@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.api.deps import DbDep
 from app.categories import CATEGORIES
 from app.models import Category
@@ -27,7 +28,8 @@ def _out(c: Category) -> dict:
 
 @router.get("")
 def list_categories(db: DbDep):
-    return [_out(c) for c in db.scalars(select(Category).order_by(Category.id))]
+    shown = {s.strip() for s in settings.enabled_sections.split(",") if s.strip()}
+    return [_out(c) for c in db.scalars(select(Category).order_by(Category.id)) if not shown or c.slug in shown]
 
 
 @router.get("/{slug}")
