@@ -376,6 +376,14 @@ function companyHTML(l, more) {
 ACT.company = () => App.openResults('jobs', companyFilters(cv.data.item));
 const linkLabel = (c) => t(c === 'jobs' ? 'Откликнуться' : c === 'food' ? 'Открыть меню' : 'Открыть сайт');
 const priceWarn = (w, car) => (w ? `<div class="note warn-note" role="alert">${ic('shield', 18)}<span>${esc(t(car ? 'Цена на {p}% ниже похожих объявлений. Не переводите предоплату, пока не увидите машину и документы.' : 'Цена на {p}% ниже похожих объявлений. Не переводите предоплату, пока не увидите объект и документы.', { p: w.percent }))}</span></div>` : '');
+const jobNotes = (l) => {
+  if (l.category !== 'jobs') return '';
+  const note = (cls, text, attr = '') => `<div class="note ${cls}" ${attr}>${ic('shield', 18)}<span>${esc(text)}</span></div>`;
+  const vacancy = (l.attrs || {}).offer_type === 'Вакансия';
+  return (l.expired ? note('warn-note', t('Срок объявления истёк. Оно не показывается в поиске.')) : '')
+    + (l.money_request ? note('warn-note', t('В объявлении просят деньги. Настоящий работодатель не берёт плату за трудоустройство: не переводите ничего.'), 'role="alert"')
+      : vacancy ? note('', t('Не платите за трудоустройство, обучение или оформление до начала работы.')) : '');
+};
 function detailHTML(l, warn, more) {
   const a = l.attrs || {}, C = l.category, photos = (l.photos || []).filter((u) => u.startsWith('/media/')), url = safeUrl(a.link);
   const noMedia = !photos.length && (C === 'jobs' || C === 'orgs');
@@ -396,7 +404,7 @@ function detailHTML(l, warn, more) {
   const jobTags = C === 'jobs' ? badges(l) : '';
   return `<div class="d">${noMedia ? '' : `<div class="d-media">${main}</div>${thumbs}`}
     <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div>${jobTags}</div>
-    ${priceWarn(warn, C === 'cars')}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${companyHTML(l, more)}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
+    ${priceWarn(warn, C === 'cars')}${jobNotes(l)}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${companyHTML(l, more)}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
 }
 views.detail = {
   title: (d) => (d.item ? App.catTitle(d.item.category) : ''),
@@ -409,6 +417,7 @@ views.detail = {
     if (!l) return '';
     const url = safeUrl((l.attrs || {}).link);
     if (S.user && l.owner_id === S.user.id) return `<button class="btn primary grow" data-a="dedit" data-id="${l.id}">${ic('edit', 16)}${esc(t('Редактировать'))}</button>`;
+    if (l.expired) return favBtn(l, 'icon-btn fav-foot');
     const main = url ? `<a class="btn primary grow" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ic('link', 16)}${esc(linkLabel(l.category))}</a>` : '';
     const phone = l.seller ? `<button class="btn ${url ? '' : 'primary grow'}" data-a="phone" data-id="${l.id}">${ic('phone', 16)}${esc(t('Показать номер'))}</button>` : '';
     const write = l.seller ? `<button class="btn" data-a="write" data-id="${l.id}">${ic('message', 16)}${esc(t('Написать'))}</button>` : '';

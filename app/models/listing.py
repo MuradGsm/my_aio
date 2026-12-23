@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -32,6 +32,20 @@ class Listing(Base):
     @property
     def seller(self) -> "User | None":
         return self.owner
+
+    # None: бессрочно. Срок есть у разделов с lifetime_days (работа)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def expired(self) -> bool:
+        return self.expires_at is not None and self.expires_at <= datetime.now(timezone.utc)
+
+    @property
+    def company_verified(self) -> bool:
+        """Название в объявлении совпадает с компанией, которую админ подтвердил этому пользователю."""
+        company = str((self.attrs or {}).get("company", "")).strip().casefold()
+        verified = self.owner.verified_company if self.owner is not None else None
+        return bool(company) and bool(verified) and company == verified.casefold()
 
     title: Mapped[str] = mapped_column(String(150))
     description: Mapped[str] = mapped_column(Text, default="")

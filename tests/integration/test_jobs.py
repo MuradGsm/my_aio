@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from app.core.db import SessionLocal
 from app.models import Listing
 
@@ -165,3 +167,51 @@ def test_job_wishes_and_empty_search_hints(client, make_user, make_listing):
     tool = next(t for t in TOOLS if t.name == "search_jobs")
     msg = tool.invoke({"type": "tool_call", "id": "2", "name": "search_jobs", "args": {"price_min": 700}})
     assert [s["label"] for s in msg.artifact["suggestions"]] == ["зарплата от 560 AZN"]
+
+
+def _expire(listing_id):
+    with SessionLocal() as db:
+        db.get(Listing, listing_id).expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+
+def test_expired_vacancy_leaves_search_until_renewed(client, make_user, make_listing):
+    h, _ = make_user()
+    other, _ = make_user("other")
+    item = job(make_listing, h, "Курьер", 700)
+    assert item["expires_at"] and not item["expired"]
+    _expire(item["id"])
+    assert titles(client) == set()
+    assert client.get(f"/listings/{item['id']}").json()["expired"]
+    assert client.get(f"/listings/{item['id']}/phone").status_code == 404
+    assert "noindex" in client.get(f"/listing/{item['id']}").text
+    assert f"/listing/{item['id']}<" not in client.get("/sitemap.xml").text
+    assert client.post(f"/listings/{item['id']}/renew", headers=other).status_code == 403
+    r = client.post(f"/listings/{item['id']}/renew", headers=h)
+    assert r.status_code == 200 and not r.json()["expired"]
+    assert titles(client) == {"Курьер"}
+    assert make_listing(h)["expires_at"] is None  # у недвижимости срока нет
+
+
+def test_money_request_warning():
+    from app.core.scam import asks_money
+
+    for text in ("Вступительный взнос 20 манат", "Нужно оплатить форму", "Обучение платное", "Qeydiyyat haqqı 10 AZN"):
+        assert asks_money(text), text
+    for text in ("Без вступительных взносов", "Предоплата не нужна", "Оплата два раза в месяц",
+                 "Оплачиваем обучение", "Ödəniş yoxdur, qeydiyyat haqqı tələb olunmur"):
+        assert not asks_money(text), text
+
+
+def test_company_is_verified_only_by_admin_and_only_for_its_name(client, make_user, make_listing):
+    h, user_id = make_user()
+    admin, _ = make_user("admin", admin=True)
+    item = job(make_listing, h, "Курьер", 700, company="Test MMC")
+    assert not item["company_verified"]
+    url = f"/admin/users/{user_id}/company"
+    assert client.put(url, json={"name": "Test MMC"}, headers=h).status_code == 403
+    assert client.put(url, json={"name": "test mmc"}, headers=admin).status_code == 204
+    assert client.get(f"/listings/{item['id']}").json()["company_verified"]
+    assert not job(make_listing, h, "Чужое имя", 700, company="Other")["company_verified"]
+    assert client.delete(url, headers=admin).status_code == 204
+    assert not client.get(f"/listings/{item['id']}").json()["company_verified"]

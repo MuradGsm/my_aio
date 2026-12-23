@@ -1,5 +1,6 @@
 import math
 import re
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from urllib.parse import urlparse
 
@@ -320,6 +321,11 @@ def build_title(category_title: str, fields: list[dict], attrs: dict) -> str:
     return (" ".join(parts) or category_title)[:150]
 
 
+def expiry_for(slug: str) -> datetime | None:
+    days = CATEGORIES.get(slug, {}).get("lifetime_days")
+    return datetime.now(timezone.utc) + timedelta(days=days) if days else None
+
+
 class ListingService:
     def __init__(self, db: Session):
         self.repo = ListingRepo(db)
@@ -340,6 +346,7 @@ class ListingService:
         title = data.title or build_title(cat.title, cat.fields, attrs)
         listing = Listing(
             category_id=cat.id,
+            expires_at=expiry_for(cat.slug),
             owner_id=owner_id,
             title=title,
             description=data.description,
@@ -426,6 +433,18 @@ class ListingService:
         listing = self.repo.save(listing)
         cache.invalidate_listings()
         embedding_service.schedule(listing.id)
+        return listing
+
+    def renew(self, listing_id: int, user_id: int) -> Listing:
+        listing = self._get_owned(listing_id, user_id)
+        if listing.status == "blocked":
+            raise ListingBlocked(listing_id)
+        expires = expiry_for(listing.category.slug)
+        if expires is None:
+            raise InvalidAttrs(["У объявлений этого раздела нет срока"])
+        listing.expires_at = expires
+        listing = self.repo.save(listing)
+        cache.invalidate_listings()
         return listing
 
     def delete(self, listing_id: int, user_id: int) -> None:

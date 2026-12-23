@@ -11,6 +11,7 @@ from app.categories import CATEGORIES
 from app.core.cities import normalize_city
 from app.core.config import settings
 from app.core.locations import normalize_metro, normalize_settlement
+from app.core.scam import asks_money
 
 PHOTO_URL_RE = re.compile(rf"^{re.escape(settings.media_url)}/photos/[0-9a-f]{{32}}\.(jpg|png|webp)$")
 
@@ -155,9 +156,19 @@ class ListingOut(BaseModel):
     complex: ComplexOut | None = None
     matched: list[str] = []  # какие пожелания покупателя упомянуты в объявлении
     status: str
+    expires_at: datetime | None = None
+    expired: bool = False
+    company_verified: bool = False
+    money_request: bool = False  # в тексте вакансии просят деньги
     attrs: dict
     photos: list[str] = Field(default_factory=list)
     created_at: datetime
+
+    @model_validator(mode="after")
+    def _warn_money(self):
+        if self.category == "jobs" and self.attrs.get("offer_type") == "Вакансия":
+            self.money_request = asks_money(self.title, self.description)
+        return self
 
     @model_validator(mode="after")
     def _drop_retired(self):
