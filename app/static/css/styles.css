@@ -415,3 +415,4 @@ h1, h2, h3 { text-wrap: balance; }
 
 /* метки на карточке */
 .c-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.c-match { display: block; font-size: 12px; color: var(--ink-2); margin-top: 4px; }

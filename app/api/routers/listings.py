@@ -9,6 +9,7 @@ from app.api.deps import CurrentUserDep, DbDep, ListingServiceDep
 from app.core.cities import cities_for_api
 from app.core.config import settings
 from app.core.locations import locations_for_api
+from app.core.wishes import parse_wishes
 from app.core.ratelimit import limit_auth, limit_phone
 from app.models.listing import Report
 from app.schemas.listing import City, ListingCreate, ListingOut, ListingUpdate
@@ -54,7 +55,7 @@ def my_listings(service: ListingServiceDep, current_user: CurrentUserDep):
     return service.list_by_owner(current_user.id)
 
 
-COMMON_PARAMS = {"category", "city", "price_min", "price_max", "sort", "limit", "offset", "q"}
+COMMON_PARAMS = {"category", "city", "price_min", "price_max", "sort", "limit", "offset", "q", "wishes"}
 
 
 @router.get("", response_model=list[ListingOut])
@@ -69,6 +70,7 @@ def list_listings(
     sort: str = "newest",
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
+    wishes: Annotated[str | None, Query(max_length=200)] = None,
 ):
     """q: слова для поиска по названию и описанию. Цена в AZN. Остальные параметры зависят от категории (см. /categories/{slug}):
     числовые поля -> <key>_min, <key>_max; остальные -> <key>. Несколько значений multi через запятую.
@@ -77,10 +79,15 @@ def list_listings(
         raise HTTPException(422, "price_min больше price_max")
     filters = {k: v for k, v in request.query_params.items() if k not in COMMON_PARAMS}
     try:
+        wish_list = parse_wishes(wishes)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    try:
         return service.search(
             category=category, city=city,
             price_min=price_min, price_max=price_max,
             limit=limit, offset=offset, sort=sort, filters=filters, q=(q or "").strip() or None,
+            wishes=wish_list or None,
         )
     except CategoryNotFound:
         raise HTTPException(404, "Категория не найдена")

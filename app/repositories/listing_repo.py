@@ -1,9 +1,10 @@
 from decimal import Decimal
 
-from sqlalchemy import ARRAY, Integer, Numeric, case, cast, func, literal, or_, select
+from sqlalchemy import and_, ARRAY, Integer, Numeric, case, cast, func, literal, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..core.config import settings
+from ..core.wishes import sql_patterns
 from ..models import Category, Listing, User
 
 
@@ -38,6 +39,13 @@ def _variants(word: str) -> list[str]:
     без вариантов «электрик» не нашёл бы «Электрик». В обычных UTF-8 локалях лишние варианты безвредны.
     Работают через GIN-индексы pg_trgm на title и description (см. миграцию)."""
     return list(dict.fromkeys([word, word.lower(), word.upper(), word.capitalize()]))
+
+
+def mentions(wish: str):
+    """Пожелание упомянуто в объявлении (app/core/wishes.py)."""
+    positive, negative = sql_patterns(wish)
+    text = func.lower(func.concat_ws(" . ", Listing.title, Listing.description, Listing.landmark))
+    return and_(text.op("~")(positive), ~text.op("~")(negative))
 
 
 def keywords(q: str):
@@ -147,11 +155,14 @@ class ListingRepo:
         sort: str = "newest",
         q: str | None = None,
         ids: list[int] | None = None,
+        wishes: list[str] | None = None,
     ) -> list[Listing]:
         stmt = _active_where(
             select(Listing).options(joinedload(Listing.owner)),
             category_id, city, price_min, price_max, filters, q, ids,
         )
+        if wishes and sort == "newest":  # сначала те, где упомянуто больше пожеланий
+            stmt = stmt.order_by(sum(case((mentions(w), 1), else_=0) for w in wishes).desc())
         if ids is not None and sort == "newest":  # без явной сортировки порядок задаёт релевантность
             rank = func.array_position(cast(literal(ids), ARRAY(Integer)), Listing.id)
             stmt = stmt.order_by(rank)
@@ -172,6 +183,20 @@ class ListingRepo:
     ) -> int:
         stmt = _active_where(select(func.count(Listing.id)), category_id, city, price_min, price_max, filters, q, ids)
         return self.db.scalar(stmt) or 0
+
+    def count_mentions(
+        self,
+        wishes: list[str],
+        category_id: int | None = None,
+        city: str | None = None,
+        price_min: Decimal | None = None,
+        price_max: Decimal | None = None,
+        filters: list[tuple[str, str, object]] | None = None,
+        q: str | None = None,
+    ) -> int:
+        """Сколько из подходящих объявлений упоминает хотя бы одно пожелание."""
+        stmt = _active_where(select(func.count(Listing.id)), category_id, city, price_min, price_max, filters, q)
+        return self.db.scalar(stmt.where(or_(*(mentions(w) for w in wishes)))) or 0
 
     def price_stats(
         self,

@@ -18,6 +18,10 @@ CASES = [
      ("баку", "ru", "realty", {"deal": "Аренда", "city": "Баку"})],
     [("ucuz maşın axtarıram", "az", "cars", {})],
     [("нужна машина до 20000 манат", "ru", "cars", {"price_max": "20000"})],
+    [("квартира в аренду, чтобы было тихо", "ru", "realty", {"deal": "Аренда", "wishes": "тихо"})],
+    [("məktəbə yaxın kirayə mənzil", "az", "realty", {"deal": "Аренда", "wishes": "школа"})],
+    [("2-комнатная на продажу у метро Гянджлик", "ru", "realty", {"deal": "Продажа", "metro": "Гянджлик"})],
+    [("Elmlər m. yaxınlığında kirayə mənzil", "az", "realty", {"deal": "Аренда", "metro": "Элмляр Академиясы"})],
 ]
 
 

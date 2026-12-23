@@ -9,10 +9,12 @@ from app.categories import AGENT_HINTS, CATEGORIES
 from app.core.cities import NAMES as CITY_NAMES
 from app.core.locations import BAKU, METRO_NAMES, SETTLEMENT_NAMES
 from app.core.db import SessionLocal
+from app.core.wishes import WISHES
 from app.schemas.listing import City, Currency
 from app.services.favorite_service import FavoriteService
 from app.services.listing_service import CategoryNotFound, InvalidFilters, ListingService, is_active
 from app.services.price_service import PriceService
+from app.services.suggest_service import suggest
 
 CITY_HINT = (
     f"Город или район Азербайджана, по-русски ({', '.join(CITY_NAMES[:14])} и др.). "
@@ -169,24 +171,47 @@ def _filter_args(spec: dict, with_price: bool = True, with_sort: bool = True) ->
 def make_search_tool(spec: dict) -> StructuredTool:
     slug = spec["slug"]
     args = _filter_args(spec)
+    if spec.get("wishes"):
+        args["wishes"] = _arg(list[Literal[tuple(WISHES)]], "Пожелания покупателя: " + "; ".join(
+            f"{az} = {ru}" for ru, (az, _) in WISHES.items()))
 
     def search(**kwargs):
         given = _normalize_search_values(kwargs)
+        wishes = given.pop("wishes", None)
         common = {k: given[k] for k in COMMON_SEARCH_KEYS if k in given}
         filters = {k: v for k, v in given.items() if k not in common}
+        suggestions, mentioned = [], None
         with SessionLocal() as db:
             try:
-                n = ListingService(db).count(category=slug, filters=filters, **common)
+                service = ListingService(db)
+                n = service.count(category=slug, filters=filters, **common)
+                if not n:
+                    suggestions = suggest(service, slug, {k: v for k, v in common.items() if k != "sort"}, filters)
+                elif wishes:
+                    mentioned = service.count_mentions(wishes, category=slug, filters=filters, **common)
             except CategoryNotFound:
                 return f"Категория {slug} ещё не создана.", None
             except InvalidFilters as e:
                 return f"Неверные условия поиска: {e}. Исправь и повтори.", None
 
         flat = {k: ",".join(str(x) for x in v) if isinstance(v, list) else v for k, v in given.items()}
+        if wishes:
+            flat["wishes"] = ",".join(wishes)
         action = {"type": "catalog", "category": slug, "filters": flat}
         if not n:
-            return "Ничего не найдено. Предложи смягчить условия.", action
-        return f"Найдено объявлений: {n}.", action
+            if not suggestions:
+                return "Ничего не найдено. Предложи смягчить условия.", action
+            if wishes:
+                for s in suggestions:
+                    s["filters"] = s["filters"] | {"wishes": ",".join(wishes)}
+            action["suggestions"] = suggestions
+            options = "; ".join(f"{s['label']}: {s['n']}" for s in suggestions)
+            return f"Ничего не найдено. Есть варианты (объявлений): {options}. Предложи один из них.", action
+        text = f"Найдено объявлений: {n}."
+        if wishes:
+            text += (f" Пожелания ({', '.join(wishes)}) не фильтр: упомянуты в тексте {mentioned} объявлений, "
+                     "они показаны первыми. Про остальные это неизвестно.")
+        return text, action
 
     return StructuredTool.from_function(
         func=search,

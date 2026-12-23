@@ -9,6 +9,7 @@ from ..categories import AGENT_HINTS, CATEGORIES
 from ..core import cache
 from ..core.config import settings
 from ..core.locations import BAKU, NORMALIZERS
+from ..core.wishes import matched
 from ..models import Category, Listing
 from ..repositories.listing_repo import ListingRepo
 from ..schemas.listing import ListingCreate, ListingOut, ListingUpdate
@@ -372,6 +373,9 @@ class ListingService:
                 return [ListingOut.model_validate(x) for x in cached]
 
         items = [ListingOut.model_validate(x) for x in self._search_db(**params)]
+        if wishes := params.get("wishes"):
+            for x in items:
+                x.matched = matched(wishes, x.title, x.description, x.landmark)
         if key:
             cache.set_json(key, [x.model_dump(mode="json") for x in items])
         return items
@@ -430,6 +434,14 @@ class ListingService:
             cache.set_json(key, n)
         return n
 
+    def count_mentions(self, wishes: list[str], category: str, city=None, price_min=None,
+                       price_max=None, filters: dict | None = None, q: str | None = None, **_ignored) -> int:
+        cat = self.repo.get_category(category)
+        if cat is None:
+            raise CategoryNotFound(category)
+        parsed = parse_filters(cat.fields, filters or {})
+        return self.repo.count_mentions(wishes, cat.id, city, price_min, price_max, parsed, q)
+
     def _search_db(
         self,
         category: str | None = None,
@@ -441,6 +453,7 @@ class ListingService:
         sort: str = "newest",
         filters: dict | None = None,
         q: str | None = None,
+        wishes: list[str] | None = None,
     ) -> list[Listing]:
         cat = None
         if category:
@@ -469,4 +482,5 @@ class ListingService:
             sort=sort,
             q=None if ids else q,
             ids=ids,
+            wishes=wishes,
         )
