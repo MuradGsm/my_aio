@@ -17,6 +17,16 @@ class InvalidPhoto(Exception):
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 FORMAT = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 MAX_PIXELS = 50_000_000
+THUMB_SIZE = (640, 640)
+
+
+def make_thumb(path: Path) -> Path:
+    """Уменьшенная копия для карточек рядом с оригиналом: имя.s.расширение."""
+    target = path.with_name(f"{path.stem}.s{path.suffix}")
+    with Image.open(path) as img:
+        img.thumbnail(THUMB_SIZE)
+        img.save(target, icc_profile=img.info.get("icc_profile"))
+    return target
 
 
 def _sign(rand: str, user_id: int) -> str:
@@ -83,5 +93,6 @@ def save_photos(files: list[UploadFile], user_id: int) -> list[str]:
         rand = secrets.token_hex(8)
         name = f"{rand}{_sign(rand, user_id)}.{EXT[mime]}"
         (folder / name).write_bytes(data)
+        make_thumb(folder / name)
         urls.append(f"{settings.media_url}/photos/{name}")
     return urls

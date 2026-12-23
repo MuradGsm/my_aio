@@ -432,3 +432,11 @@ h1, h2, h3 { text-wrap: balance; }
 .feed { margin-top: 20px; text-align: left; width: 100%; max-width: 760px; margin-inline: auto; }
 .feed:empty { display: none; }
 @media (max-width: 600px) { .feed { grid-template-columns: 1fr; } .feed .media { aspect-ratio: 4 / 3; } }
+
+/* телефон: когда есть лента, заголовок не занимает экран; крупное фото на странице объявления */
+@media (max-width: 600px) {
+  .main.is-empty .hero:has(.feed:not(:empty)) > :is(h1, p) { display: none; }
+  .main.is-empty .hero:has(.feed:not(:empty)) .feed { margin-top: 4px; }
+  .d-media { aspect-ratio: 4 / 3; margin-inline: -16px; border-radius: 0; }
+  .d-price { font-size: 30px; }
+}
