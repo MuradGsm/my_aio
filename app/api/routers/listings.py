@@ -16,6 +16,7 @@ from app.models import Complex
 from app.models.listing import Report
 from app.services.trust_service import price_check
 from app.services.price_service import PriceService
+from app.services.stats_service import record
 from app.schemas.listing import City, ComplexOut, ListingCreate, ListingOut, ListingUpdate
 from app.services.listing_service import (
     CategoryNotFound,
@@ -91,12 +92,16 @@ def list_listings(
     except ValueError as e:
         raise HTTPException(422, str(e))
     try:
-        return service.search(
+        found = service.search(
             category=category, city=city,
             price_min=price_min, price_max=price_max,
             limit=limit, offset=offset, sort=sort, filters=filters, q=(q or "").strip() or None,
             wishes=wish_list or None,
         )
+        words = (q or "").strip()
+        if offset == 0 and (words or (category and not found)):
+            record(service.repo.db, "search" if found else "empty", category, words)
+        return found
     except CategoryNotFound:
         raise HTTPException(404, "Категория не найдена")
     except InvalidFilters as e:
@@ -169,11 +174,13 @@ def check_listing_price(listing_id: int, service: ListingServiceDep, db: DbDep):
 
 
 @router.get("/{listing_id}/phone", dependencies=[Depends(limit_phone)])
-def get_listing_phone(listing_id: int, service: ListingServiceDep):
+def get_listing_phone(listing_id: int, service: ListingServiceDep, db: DbDep):
     listing = service.get(listing_id)
     if listing is None or listing.expired or listing.owner is None or not listing.owner.phone:
         raise HTTPException(404, "Номер не указан")
-    return {"phone": listing.owner.phone}
+    phone = listing.owner.phone
+    record(db, "phone", listing.category.slug)
+    return {"phone": phone}
 
 
 class ReportCreate(BaseModel):

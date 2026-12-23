@@ -83,6 +83,10 @@ ACT.fav = async (el) => {
     App.toast(App.netErr(e));
   }
 };
+// нижнее меню на телефоне
+ACT.home = () => App.newChat();
+ACT.post = () => { App.newChat(); $('#input').focus(); };
+ACT.menu = () => App.setSidebar(true);
 ACT.favs = () => { App.go('results', newResults('all', {}, 'favs'), true); if (App.isMobile()) App.setSidebar(false); };
 
 /* ---------- карточки ---------- */
@@ -412,6 +416,12 @@ const jobNotes = (l) => {
     + (l.money_request ? note('warn-note', t('В объявлении просят деньги. Настоящий работодатель не берёт плату за трудоустройство: не переводите ничего.'), 'role="alert"')
       : vacancy ? note('', t('Не платите за трудоустройство, обучение или оформление до начала работы.')) : '');
 };
+// для квартир и машин: что проверить и похожие варианты
+const CHECKS = {
+  realty: 'Перед оплатой: посмотрите квартиру лично, проверьте выписку (çıxarış) и личность собственника. Не платите задаток до осмотра.',
+  cars: 'Перед оплатой: проверьте VIN и документы, осмотрите машину в сервисе. Не переводите задаток, не увидев машину.',
+};
+const buyerHTML = (l, more) => (CHECKS[l.category] ? `<p class="note">${esc(t(CHECKS[l.category]))}</p>${more && more.length ? `<div><div class="sec-h">${esc(t('Похожие'))}</div>${more.slice(0, 3).map(App.rowHTML).join('')}</div>` : ''}` : '');
 function detailHTML(l, warn, more) {
   const a = l.attrs || {}, C = l.category, photos = (l.photos || []).filter((u) => u.startsWith('/media/')), url = safeUrl(a.link);
   const noMedia = !photos.length && (C === 'jobs' || C === 'orgs');
@@ -432,7 +442,7 @@ function detailHTML(l, warn, more) {
   const jobTags = C === 'jobs' ? badges(l) : '';
   return `<div class="d">${noMedia ? '' : `<div class="d-media">${main}</div>${thumbs}`}
     <div>${price ? `<div class="d-price">${esc(price)}</div>` : ''}<div class="d-title">${esc(l.title)}</div><div class="d-sub"><span>${ic('pin', 14)}${esc(App.cityT(l.city))}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${status}</div>${jobTags}</div>
-    ${(l.price_history || []).length ? `<p class="note">${esc(t('Прежние цены: {v}', { v: l.price_history.map((h) => `${App.money(h.price)} ${h.currency}`).join(' → ') }))}</p>` : ''}${priceWarn(warn, C === 'cars')}${jobNotes(l)}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${companyHTML(l, more)}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
+    ${(l.price_history || []).length ? `<p class="note">${esc(t('Прежние цены: {v}', { v: l.price_history.map((h) => `${App.money(h.price)} ${h.currency}`).join(' → ') }))}</p>` : ''}${priceWarn(warn, C === 'cars')}${jobNotes(l)}${specsHTML(l)}${mapPoint(l) ? '<div id="dmap" class="map"></div>' : ''}${l.description ? `<p class="desc">${esc(l.description)}</p>` : ''}${extra}${companyHTML(l, more)}${buyerHTML(l, more)}${seller}${S.user && l.owner_id === S.user.id ? '' : `<button class="linkbtn" data-a="report" data-id="${l.id}">${esc(t('Пожаловаться'))}</button>`}</div>`;
 }
 views.detail = {
   title: (d) => (d.item ? App.catTitle(d.item.category) : ''),
@@ -469,6 +479,13 @@ async function loadDetail(d) {
   d.loading = false;
   if (d.item && ['realty', 'cars'].includes(d.item.category)) { // не задерживает страницу: предупреждение появится следом
     App.getJSON(`/listings/${d.id}/price-check`).then((c) => { if (c.low) { d.warn = c; if (cv.data === d) App.renderCv(false); } }).catch(() => {});
+  }
+  if (d.item && CHECKS[d.item.category]) {
+    const i = d.item, a = i.attrs || {};
+    const p = new URLSearchParams(Object.entries({ category: i.category, limit: 4, deal: a.deal, make: a.make,
+      price_min: i.price && Math.round(i.price * 0.7), price_max: i.price && Math.round(i.price * 1.3) }).filter(([, v]) => v));
+    if (i.currency !== 'AZN') { p.delete('price_min'); p.delete('price_max'); }
+    App.getJSON(`/listings?${p}`).then((rows) => { d.more = rows.filter((x) => x.id !== i.id); if (cv.data === d) App.renderCv(false); }).catch(() => {});
   }
   if (d.item && companyOf(d.item)) {
     const p = new URLSearchParams({ category: 'jobs', limit: 4, ...companyFilters(d.item) });

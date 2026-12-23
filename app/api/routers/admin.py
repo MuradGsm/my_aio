@@ -1,6 +1,8 @@
 """Модерация. Все эндпоинты только для админов."""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from app.services.stats_service import summary
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
@@ -135,6 +137,11 @@ def verify_company(user_id: int, data: CompanyData, db: DbDep):
 @router.delete("/users/{user_id}/company", status_code=204)
 def unverify_company(user_id: int, db: DbDep):
     _set_company(db, user_id, None)
+
+
+@router.get("/stats")
+def stats(db: DbDep, days: int = 30):
+    return summary(db, max(1, min(days, 90)))
 
 
 def _commit_complex(db, item: Complex) -> Complex:
