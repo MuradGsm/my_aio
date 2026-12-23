@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from app.api.routers import admin, auth, categories, chat, chats, favorites, listings, media, messages, pages
+from app.api.routers import admin, applications, auth, categories, chat, chats, favorites, listings, media, messages, pages
 from app.core import cache
 from app.core.config import settings
 from app.core.db import engine
@@ -40,6 +40,7 @@ def health():
 
 
 app.include_router(auth.router)
+app.include_router(applications.router)
 app.include_router(listings.router)
 app.include_router(categories.router)
 app.include_router(admin.router)
