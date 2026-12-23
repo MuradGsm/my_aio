@@ -99,7 +99,7 @@ const card = (l) => {
 const lrow = (l) => {
   const a = l.attrs || {}, f = (k) => App.fieldOf(l.category, k);
   const sub = [a.company || (l.seller && l.seller.name), App.cityT(l.city)].filter(Boolean).join(' · ');
-  const tags = l.category === 'jobs' ? [App.valT(f('job_category'), a.job_category), App.valT(f('employment'), a.employment)]
+  const tags = l.category === 'jobs' ? [App.valT(f('job_category'), a.job_category), App.valT(f('employment'), a.employment), ...App.badges(l)]
     : l.category === 'orgs' ? [App.valT(f('org_type'), a.org_type), ...(a.items || []).slice(0, 2)] : [App.metaText(l)];
   const price = App.priceText(l);
   return `<div class="lrow" role="button" tabindex="0" data-a="open" data-id="${l.id}"><b>${esc(l.title)}</b>${price ? `<span class="price">${esc(price)}</span>` : ''}<small>${esc(sub)}</small><div class="tags">${tags.filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</div></div>`;
@@ -241,7 +241,7 @@ function panelHTML(d) {
   const common = `<div class="fgrid"><label class="fld"><span>${esc(t('Город'))}</span><select data-f="city"><option value="">${esc(t('Любой'))}</option>${cities}</select></label>
     <label class="fld"><span>${esc(t('Сортировка'))}</span><select data-f="sort">${sortOptions(d).map(([v, l]) => `<option value="${v}" ${d.f.sort === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     ${hasPrice ? `<div class="fld wide"><span>${esc(pl)}, AZN</span><div class="range"><input type="number" inputmode="decimal" min="0" data-f="price_min" placeholder="${esc(t('от'))}" value="${esc(d.f.price_min)}" aria-label="${esc(pl)}: ${esc(t('от'))}"><input type="number" inputmode="decimal" min="0" data-f="price_max" placeholder="${esc(t('до'))}" value="${esc(d.f.price_max)}" aria-label="${esc(pl)}: ${esc(t('до'))}"></div></div>` : ''}</div>`;
-  const loc = cat && cat.location ? `<div class="fgrid">${App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-f="${k}">${App.placeOptions(k, d.f.attrs[k], 'Любой')}</select></label>`).join('')}${complexSelect(d)}</div>` : '';
+  const loc = cat && cat.location ? `<div class="fgrid">${App.LOC.map(([k, name]) => `<label class="fld"><span>${esc(t(name))}</span><select data-f="${k}">${App.placeOptions(k, d.f.attrs[k], 'Любой')}</select></label>`).join('')}${cat.complexes ? complexSelect(d) : ''}</div>` : '';
   let groups = '', last = null;
   for (const f of filterFields(d)) {
     const g = App.groupF(f);
@@ -260,9 +260,13 @@ function chipsHTML(d) {
   const label = (v) => (tabs ? t(TAB_LABEL[v] || v) : App.valT(f, v));
   return `<div class="chips">${all}${f.values.map((v) => `<button class="chip ${cur === v ? 'on' : ''}" data-a="rchip" data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(label(v))}</button>`).join('')}</div>`;
 }
-// карта есть только там, где у объявлений есть локация
+// карта есть только там, где у объявлений есть точка: не у резюме
+function hasMap(d) {
+  const cat = App.cat(d.category);
+  return !!cat && cat.location && App.active({ show_if: cat.exact_location }, d.f.attrs);
+}
 function viewSwitch(d) {
-  if (!(App.cat(d.category) || {}).location) return '';
+  if (!hasMap(d)) return '';
   const b = (v, label) => `<button class="chip ${(d.view || 'list') === v ? 'on' : ''}" data-a="rview" data-v="${v}" aria-pressed="${(d.view || 'list') === v}">${esc(t(label))}</button>`;
   return `<div class="chips view-switch">${b('list', 'Список')}${b('map', 'Карта')}</div>`;
 }
@@ -314,6 +318,7 @@ ACT.rchip = (el) => {
   for (const [key] of App.LOC) live.add(key);
   for (const key of ['wishes', 'complex', 'bbox']) live.add(key);
   for (const key of Object.keys(d.f.attrs)) if (key !== k && !live.has(key)) delete d.f.attrs[key];
+  if (!hasMap(d)) { d.view = 'list'; delete d.f.attrs.bbox; }
   reload(d);
 };
 ACT.rwish = () => { const d = cv.data; readPanel(d); delete d.f.attrs.wishes; reload(d); };

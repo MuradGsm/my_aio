@@ -72,3 +72,44 @@ def test_agent_search_never_mixes_vacancies_and_resumes(make_user, make_listing)
     msg = tool.invoke({"type": "tool_call", "id": "1", "name": "search_jobs", "args": {}})
     assert "Найдено объявлений: 1." in msg.content
     assert msg.artifact["filters"]["offer_type"] == "Вакансия"
+
+
+def test_vacancy_has_metro_and_point_resume_has_no_point(client, make_user, make_listing):
+    h, _ = make_user()
+    place = {"metro": "Нариман Нариманов", "lat": 40.40, "lon": 49.87, "landmark": "у парка"}
+
+    def create(title, offer):
+        return make_listing(h, category="jobs", title=title, price=700, **place,
+                            attrs={"offer_type": offer, "position": title, "job_category": "Другое",
+                                   "employment": "Полный день"})
+
+    vacancy, resume = create("Вакансия", "Вакансия"), create("Резюме", "Резюме")
+    assert (vacancy["metro"], vacancy["lat"], vacancy["landmark"]) == ("Нариман Нариманов", 40.40, "у парка")
+    assert resume["metro"] == "Нариман Нариманов"
+    assert (resume["lat"], resume["lon"], resume["landmark"]) == (None, None, None)
+    r = client.patch(f"/listings/{resume['id']}", json={"lat": 40.4, "lon": 49.87}, headers=h)
+    assert r.status_code == 200 and r.json()["lat"] is None
+    assert titles(client, offer_type="Вакансия", metro="Нариман Нариманов") == {"Вакансия"}
+    points = client.get("/listings/points", params={"category": "jobs"}).json()["points"]
+    assert [p["id"] for p in points] == [vacancy["id"]]
+
+
+def test_jobs_have_no_residential_complex(client):
+    from app.agent.tools import TOOLS
+
+    tool = next(t for t in TOOLS if t.name == "search_jobs")
+    fields = tool.args_schema.model_fields
+    assert "metro" in fields and "complex" not in fields
+    cat = client.get("/categories/jobs").json()
+    assert cat["location"] and not cat["complexes"]
+
+
+def test_map_points_hide_removed_fields(client, make_user, make_listing):
+    h, _ = make_user()
+    item = job(make_listing, h, "Охранник", 650)
+    with SessionLocal() as db:
+        row = db.get(Listing, item["id"])
+        row.attrs, row.lat, row.lon = {**row.attrs, "gender": "Мужской"}, 40.4, 49.87
+        db.commit()
+    point = client.get("/listings/points", params={"category": "jobs"}).json()["points"][0]
+    assert "gender" not in point["attrs"]
